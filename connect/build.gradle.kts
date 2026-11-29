@@ -14,8 +14,12 @@ val sammVersionCode = Regex("versionCode = (\\d+)").find(appGradle)!!.groupValue
 
 android {
     namespace = "com.music.connect"
-    compileSdk = 37
-
+    // Compose 1.13 (BOM 2026.11) needs API 37.1 or later.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     defaultConfig {
         // A separate app from Standalone, so both can be installed.
         applicationId = "com.music.connect"

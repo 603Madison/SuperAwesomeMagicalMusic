@@ -9,14 +9,18 @@ plugins {
 
 android {
     namespace = "com.music.player"
-    compileSdk = 37
-
+    // Compose 1.13 (BOM 2026.11) needs API 37.1 or later.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     defaultConfig {
         applicationId = "com.music.player"
         minSdk = 26
         targetSdk = 36
-        versionCode = 66
-        versionName = "1.36.2"
+        versionCode = 67
+        versionName = "1.36.3"
     }
 
     // Release APKs are signed with one permanent key, so each release installs as an update over

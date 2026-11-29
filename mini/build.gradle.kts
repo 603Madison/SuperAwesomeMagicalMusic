@@ -12,8 +12,12 @@ val sammVersionCode = Regex("versionCode = (\\d+)").find(appGradle)!!.groupValue
 
 android {
     namespace = "com.music.mini"
-    compileSdk = 37
-
+    // Compose 1.13 (BOM 2026.11) needs API 37.1 or later.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     defaultConfig {
         // A separate app from the others, so all three can be installed.
         applicationId = "com.music.mini"

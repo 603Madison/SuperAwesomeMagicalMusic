@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -62,6 +63,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -363,9 +365,15 @@ private fun SeekBar(positionMs: Long, bufferedMs: Long, durationMs: Long, onSeek
     val duration = durationMs.coerceAtLeast(1)
     val fraction = dragging ?: (positionMs.toFloat() / duration).coerceIn(0f, 1f)
     Column(Modifier.fillMaxWidth()) {
+        // Compose Material 3 1.5 takes a custom track only with a SliderState.
+        val sliderState = remember { SliderState(value = fraction) }
+        SideEffect { if (sliderState.value != fraction) sliderState.value = fraction }
         Slider(
-            value = fraction,
-            onValueChange = { dragging = it },
+            state = sliderState,
+            onValueChange = {
+                sliderState.value = it
+                dragging = it
+            },
             onValueChangeFinished = {
                 dragging?.let { onSeek((it * duration).toLong()) }
                 dragging = null

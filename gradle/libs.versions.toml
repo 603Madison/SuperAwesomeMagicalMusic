@@ -1,12 +1,12 @@
 [versions]
-agp = "9.5.1"
+agp = "9.5.3"
 kotlin = "2.4.21"
 ksp = "2.3.14"
 coreKtx = "1.19.1"
 activityCompose = "1.13.0"
-lifecycle = "2.11.0"
+lifecycle = "2.11.1"
 navigation = "2.10.2"
-composeBom = "2026.09.00"
+composeBom = "2026.11.01"
 media3 = "1.11.1"
 room = "2.8.5"
 work = "2.12.0"
@@ -19,21 +19,21 @@ palette = "1.1.0"
 newpipeExtractor = "v0.27.1"
 desugar = "2.1.5"
 junit = "4.13.2"
-robolectric = "4.18"
+robolectric = "4.18.1"
 androidxMedia = "1.8.0"
 browser = "1.10.0"
 # Mini (flip phones): classic views, and QR codes for its sign-in.
 recyclerview = "1.4.0"
-zxing = "3.5.3"
+zxing = "3.5.4"
 # Server
-ktor = "3.6.1"
+ktor = "3.6.2"
 sqliteJdbc = "3.54.1.0"
-nimbusJoseJwt = "10.10"
-logback = "1.6.7"
+nimbusJoseJwt = "10.11"
+logback = "1.6.8"
 # Security floors for libraries that come in transitively (Ktor 3.3 brings Netty 4.2.7).
-netty = "4.2.20.Final"
+netty = "4.2.21.Final"
 # AndroidX/Media3 bring Guava 33.3.
-guava = "33.7.2-android"
+guava = "33.8.0-android"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }

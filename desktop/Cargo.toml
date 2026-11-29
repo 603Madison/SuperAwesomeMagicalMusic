@@ -1,6 +1,6 @@
 [package]
 name = "superawesomemagicalmusic"
-version = "1.36.2"
+version = "1.36.3"
 edition = "2024"
 description = "Your SuperAwesomeMagicalMusic server on the Linux desktop"
 license = "GPL-3.0-only"
@@ -23,7 +23,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.1"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time"] }
-tokio-tungstenite = { version = "0.28", features = ["native-tls"] }
+tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
 url = "2.5.8"
 
 [profile.release]
