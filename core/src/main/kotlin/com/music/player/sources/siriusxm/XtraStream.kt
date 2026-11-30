@@ -60,7 +60,8 @@ class XtraStream(
     /**
      * Adds the segments of [mediaPlaylist] (fetched from [playlistUrl]) that aren't already here.
      * A [trackKey] different from the last track's starts a new track; the same key adds only
-     * segments not seen yet (a track's playlist may grow). Returns how many segments were added.
+     * segments not seen yet (a track's playlist may grow), unless that track was complete, when it
+     * starts again. Returns how many segments were added.
      */
     @Synchronized
     fun append(trackKey: String, playlistUrl: String, mediaPlaylist: String, cut: SxmCut?, nowMs: Long): Int {
@@ -71,7 +72,9 @@ class XtraStream(
         var discontinuity = false
         var complete = false
         var added = 0
-        var current = tracks.lastOrNull()?.takeIf { it.key == trackKey }
+        // The same key adds to the last track only while it's still arriving: a finished track sent
+        // again is the channel playing it again.
+        var current = tracks.lastOrNull()?.takeIf { it.key == trackKey && !it.complete }
         for (raw in mediaPlaylist.lineSequence()) {
             val line = raw.trim()
             when {
@@ -145,9 +148,17 @@ class XtraStream(
     @Synchronized
     fun trackStartAt(timeMs: Long): Long? = tracks.lastOrNull { it.startMs <= timeMs }?.startMs
 
-    /** Where the track [key] starts, on the stream's clock. */
+    /** Where the track [key] starts (its latest time, if it has come round again), on the stream's clock. */
     @Synchronized
-    fun startOf(key: String): Long? = tracks.firstOrNull { it.key == key }?.startMs
+    fun startOf(key: String): Long? = tracks.lastOrNull { it.key == key }?.startMs
+
+    /**
+     * Whether the track [key] is queued and still to finish at [positionMs], or finished less than
+     * [withinMs] before it (all on the stream's clock).
+     */
+    @Synchronized
+    fun hasLately(key: String, positionMs: Long, withinMs: Long): Boolean =
+        tracks.any { it.key == key && it.startMs + it.durationMs > positionMs - withinMs }
 
     /** The song at [timeMs] on this stream's clock (the player's position as a date-time). */
     @Synchronized

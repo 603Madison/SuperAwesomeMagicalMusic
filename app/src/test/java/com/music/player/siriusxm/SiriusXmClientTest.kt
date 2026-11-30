@@ -286,6 +286,29 @@ class SiriusXmClientTest {
     }
 
     @Test
+    fun `a song the channel comes round to again plays again, but not one just heard`() = runTest {
+        val start = 1_000_000L
+        var now = start
+        val client = client(clock = { now })
+        client.xtraPlaylist("channel-xtra", "x1") // tuned: intro, then song-1
+        client.onXtraHeard("channel-xtra", "x1", start + 25_000)
+        // Heard moments ago: SiriusXM sending it again doesn't queue it twice.
+        peekQueue = listOf("song-1")
+        client.onXtraHeard("channel-xtra", "x1", start + 35_000)
+        assertEquals(1, client.xtraPlaylist("channel-xtra", "x1").lines().count { it.endsWith("song-1_1.aac") })
+
+        // Half an hour on, the channel's rotation comes round to song-1 again (and an ident):
+        // both are queued, rather than only the ident, over and over.
+        now += 11_000
+        peekQueue = listOf("song-1", "ident")
+        client.onXtraHeard("channel-xtra", "x1", start + 30 * 60_000L)
+        val again = client.xtraPlaylist("channel-xtra", "x1").lines()
+        assertEquals(2, again.count { it.endsWith("song-1_1.aac") })
+        assertTrue(again.any { it.endsWith("ident_1.aac") })
+        assertTrue(client.diagnostics(details = false).contains("peek: 2 from SiriusXM, 2 new"))
+    }
+
+    @Test
     fun `an xtra channel nobody has loaded for a while starts afresh`() = runTest {
         var now = 1_000_000L
         val client = client(clock = { now })

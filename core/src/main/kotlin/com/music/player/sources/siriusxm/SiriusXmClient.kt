@@ -209,8 +209,6 @@ class SiriusXmClient(
         var lastServedMs = 0L
         /** Don't ask SiriusXM for more before this (after an attempt that brought nothing new). */
         var nextRequestMs = 0L
-        /** Streams already in [stream], by SiriusXM's id. */
-        val added = LinkedHashSet<String>()
         /** From the latest tune or peek, sent back when peeking for more. */
         var sequenceToken: String? = null
         var sourceContextId: String? = null
@@ -332,10 +330,11 @@ class SiriusXmClient(
     }
 
     /** How much of the queue is left to play; before playback has reported, counted from the start. */
-    private fun remainingMs(channel: XtraChannel, now: Long): Long {
-        val position = channel.heardAtMs ?: (channel.stream.startTimeMs + (now - channel.stream.createdAtMs))
-        return channel.stream.endTimeMs - position
-    }
+    private fun remainingMs(channel: XtraChannel, now: Long): Long = channel.stream.endTimeMs - position(channel, now)
+
+    /** Where playback is on the stream's clock; before the player has reported, counted from the start. */
+    private fun position(channel: XtraChannel, now: Long): Long =
+        channel.heardAtMs ?: (channel.stream.startTimeMs + (now - channel.stream.createdAtMs))
 
     private suspend fun peek(type: String, channelId: String, channel: XtraChannel): JsonObject = call(
         "POST",
@@ -367,7 +366,11 @@ class SiriusXmClient(
         val summary = StringBuilder()
         for (stream in streams) {
             val id = (stream["id"] as? JsonPrimitive)?.contentOrNull ?: continue
-            if (id in channel.added) continue
+            // Already queued, or heard lately: each tune sends SiriusXM's queue again. One heard
+            // longer ago is the channel's rotation coming round again (a small channel repeats
+            // within the hour), so it plays again; skipping it left only the channel's short
+            // station idents to play, over and over.
+            if (channel.stream.hasLately(id, position(channel, now), XTRA_REPEAT_AFTER_MS)) continue
             val (url, keyId) = primaryUrl(stream) ?: continue
             val cut = SiriusXmParser.parseXtraItems(SiriusXmParser.trackItems(stream), now).firstOrNull()
             (SiriusXmParser.dig(stream, "metadata", "xtra", "sourceContextId") as? JsonPrimitive)?.contentOrNull
@@ -385,8 +388,6 @@ class SiriusXmClient(
             val last = channel.stream.lastTrack
             channel.growing = if (last != null && last.key == id && !last.complete) Triple(id, playlistUrl, keyId) else null
             channel.grownAtMs = now
-            channel.added += id
-            while (channel.added.size > 500) channel.added.remove(channel.added.first())
             added++
             summary.append("\n+ ${cut?.artist} – ${cut?.title} ($id): $segments segments, ${(cut?.durationMs ?: 0) / 1000}s")
         }
@@ -846,6 +847,8 @@ class SiriusXmClient(
         /** Ask for more tracks when less than this is left to play, and wait this long between attempts. */
         private const val XTRA_LEAD_MS = 60_000L
         private const val XTRA_RETRY_MS = 10_000L
+        /** A track SiriusXM sends again this long after it was heard is queued again (see appendStreams). */
+        private const val XTRA_REPEAT_AFTER_MS = 20 * 60_000L
         private const val XTRA_GROW_MS = 8_000L
         private const val XTRA_HEARTBEAT_MS = 60_000L
         private const val XTRA_PROGRESS_INTERVAL_MS = 30_000L
