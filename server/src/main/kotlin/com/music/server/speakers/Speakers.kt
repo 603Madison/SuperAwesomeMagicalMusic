@@ -94,7 +94,7 @@ class Speakers(
         for ((id, source) in used) {
             val trusted = source.ownerId == null || source.ownerId in admins || services.config.localSources
             val targets = try {
-                targetsOf(source, if (trusted) services.http else guarded).also { problems.remove(id) }
+                targetsOf(source, if (trusted) services.http else guarded, trusted).also { problems.remove(id) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -102,7 +102,10 @@ class Speakers(
                 log.info("{}: {}", source.name, e.message)
                 emptyList()
             }
-            for (target in targets) {
+            for (reported in targets) {
+                // Someone's own source names its speakers for itself: what it reports can't stand in
+                // for (or be merged with) a speaker another source has, whatever id it claims.
+                val target = if (trusted) reported else reported.copy(id = "${reported.id}-$id")
                 found.getOrPut(target.id) { target to mutableSetOf() }.second += audience[id].orEmpty()
                 origins[target.id] = id
             }
@@ -141,12 +144,17 @@ class Speakers(
     /** The speakers now, by id (for tests and diagnostics). */
     fun players(): Map<String, SpeakerPlayer> = players.toMap()
 
-    private suspend fun targetsOf(source: StoredSource, http: OkHttpClient): List<SpeakerTarget> = when (source.kind) {
+    /**
+     * The speakers [source] reaches. Only a shared (or an admin's) source looks for Sonos speakers on
+     * the server's network: someone's own source plays on the ones at the addresses it gives, not
+     * on every speaker in the house.
+     */
+    private suspend fun targetsOf(source: StoredSource, http: OkHttpClient, trusted: Boolean): List<SpeakerTarget> = when (source.kind) {
         SourceKind.SONOS -> {
             val network = sonos[source.id]?.takeIf { it.first == source.updatedAt }?.second ?: SonosNetwork(
                 http,
                 addresses = SpeakerSetup.addresses(source.setting("addresses")),
-                discover = source.settingBool("discover", true),
+                discover = trusted && source.settingBool("discover", true),
                 clock = services.clock,
                 discovery = discovery,
             ).also { sonos[source.id] = source.updatedAt to it }

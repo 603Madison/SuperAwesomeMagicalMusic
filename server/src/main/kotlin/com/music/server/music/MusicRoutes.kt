@@ -171,6 +171,10 @@ fun Route.musicRoutes(services: Services) {
         .readTimeout(8, TimeUnit.SECONDS)
         .callTimeout(12, TimeUnit.SECONDS)
         .build()
+    // Images from anywhere else may not reach the server's own machine (see artworkTrusted).
+    val guardedArtHttp = artHttp.newBuilder()
+        .addNetworkInterceptor(com.music.server.util.NetworkGuard.interceptor(com.music.server.util.NetworkGuard.Reach.NO_LOOPBACK))
+        .build()
     val artFailures = ConcurrentHashMap<String, Long>()
     get(Artwork.PATH) {
         val params = call.request.queryParameters
@@ -183,7 +187,8 @@ fun Route.musicRoutes(services: Services) {
         val fetched = services.registry.authorizeArtwork(sized) ?: sized
         val (type, bytes) = withContext(Dispatchers.IO) {
             try {
-                artHttp.newCall(Request.Builder().url(fetched).build()).execute().use { response ->
+                val client = if (services.registry.artworkTrusted(sized)) artHttp else guardedArtHttp
+                client.newCall(Request.Builder().url(fetched).build()).execute().use { response ->
                     val type = response.header(HttpHeaders.ContentType).orEmpty()
                     val body = response.body
                     // Only images: anything else from our address could be used against the web player.

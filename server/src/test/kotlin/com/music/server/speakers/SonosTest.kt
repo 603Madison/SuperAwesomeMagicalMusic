@@ -21,6 +21,18 @@ class SonosTest {
     }
 
     @Test
+    fun `someone's own Sonos plays on the speakers at its addresses, not every one in the house`() = runBlocking {
+        val fields = kotlinx.serialization.json.buildJsonObject { put("discover", kotlinx.serialization.json.JsonPrimitive(true)) }
+        val refused = runCatching {
+            SpeakerSetup.configure(com.music.server.sources.SourceKind.SONOS, fields, null, http, { it }, untrusted = true)
+        }.exceptionOrNull()
+        assertTrue(refused?.message.orEmpty(), refused is com.music.server.ApiError && "address" in refused.message.orEmpty())
+        // A shared one may look for them.
+        assertEquals(true, SpeakerSetup.configure(com.music.server.sources.SourceKind.SONOS, fields, null, http, { it }).first["discover"]
+            ?.let { (it as kotlinx.serialization.json.JsonPrimitive).content.toBoolean() })
+    }
+
+    @Test
     fun `a song goes to the speaker with its details escaped, so the Sonos app shows them as they are`() = runBlocking {
         FakeSonos().use { sonos ->
             val renderer = SonosRenderer(SonosClient(http, sonos.baseUrl), grouped = false)

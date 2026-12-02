@@ -159,7 +159,7 @@ class TunerRadio(private val services: Services) {
         val id = parse(rawId) ?: throw ApiError.notFound("There's no such station on the tuner")
         val client = services.registry.tuner(source) ?: throw ApiError.notFound("That tuner isn't available")
         val internet = id.internet?.let { runCatching { internetStation(it) }.getOrNull() }?.takeIf { !it.isHls }
-        if (internet != null && ffmpegWorks()) return respondBlend(call, source, client, id.station, internet)
+        if (internet != null && ffmpegWorks() && canBlend(source, id.station, internet)) return respondBlend(call, source, client, id.station, internet)
         // Without ffmpeg to blend them: one or the other, chosen now.
         val score = runCatching { client.station(id.station)?.signal?.score }.getOrNull()
         if (internet != null && score != null && score < STATIC_BELOW) {
@@ -188,6 +188,16 @@ class TunerRadio(private val services: Services) {
                 response.close()
             }
         }
+    }
+
+    /**
+     * Whether [station] may be blended with [internet]: one already running is shared, and a new
+     * one starts only while the tuner has fewer than [MAX_BLENDS] going (each holds one of its
+     * tuners and three ffmpeg processes, and any station id can be asked for).
+     */
+    private fun canBlend(source: StoredSource, station: String, internet: RadioStation): Boolean {
+        if (blends[blendKey(source.id, station, internet.id)]?.isRunning == true) return true
+        return blends.count { (key, blend) -> key.startsWith("${source.id}|") && blend.isRunning } < MAX_BLENDS
     }
 
     private suspend fun respondBlend(call: ApplicationCall, source: StoredSource, client: TunerClient, stationId: String, internet: RadioStation) {
@@ -373,6 +383,8 @@ class TunerRadio(private val services: Services) {
         private const val TAG = "Tuner"
         const val PREFIX = "tuner:"
         const val STATIC_BELOW = 0.35
+        /** Blends one tuner runs at once, at most (see canBlend). */
+        const val MAX_BLENDS = 4
         const val BLEND_KBPS = 160
         const val BLEND_GRACE_MS = 15_000L
 

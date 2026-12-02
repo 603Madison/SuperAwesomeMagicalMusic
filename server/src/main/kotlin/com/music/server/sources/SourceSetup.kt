@@ -57,6 +57,12 @@ data class KindSpec(val kind: SourceKind, val label: String, val description: St
 class SourceSetup(private val http: OkHttpClient) {
     private val lidarr = LidarrClient(http)
 
+    /**
+     * For setting up a source someone added for themselves: every connection it makes is checked,
+     * not only the address as typed (a name can point somewhere else by the time it's used).
+     */
+    private val guarded: OkHttpClient by lazy { http.newBuilder().addNetworkInterceptor(NetworkGuard.interceptor(NetworkGuard.Reach.NO_LOOPBACK)).build() }
+
     val kinds: List<KindSpec> = listOf(
         KindSpec(
             SourceKind.JELLYFIN, "Jellyfin",
@@ -140,6 +146,8 @@ class SourceSetup(private val http: OkHttpClient) {
      */
     suspend fun configure(kind: SourceKind, id: String, fields: JsonObject, previous: StoredSource?, untrusted: Boolean = false): Pair<JsonObject, JsonObject> {
         fun url(raw: String): String = checkedUrl(raw, untrusted)
+        val http = if (untrusted) guarded else this.http
+        val lidarr = if (untrusted) LidarrClient(guarded) else this.lidarr
         fun text(key: String): String? = (fields[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
         fun bool(key: String, default: Boolean): Boolean =
             (fields[key] as? JsonPrimitive)?.let { it.booleanOrNull ?: it.contentOrNull?.toBooleanStrictOrNull() } ?: previous?.settingBool(key, default) ?: default
@@ -216,7 +224,7 @@ class SourceSetup(private val http: OkHttpClient) {
                 service("AudD") { com.music.server.listen.AudD(http).check(token) }
                 JsonObject(emptyMap()) to buildJsonObject { put("apiToken", token) }
             }
-            SourceKind.SONOS, SourceKind.MUSIC_ASSISTANT -> com.music.server.speakers.SpeakerSetup.configure(kind, fields, previous, http, ::url)
+            SourceKind.SONOS, SourceKind.MUSIC_ASSISTANT -> com.music.server.speakers.SpeakerSetup.configure(kind, fields, previous, http, ::url, untrusted)
             SourceKind.LIDARR -> {
                 val serverUrl = url(required("serverUrl", "The server address"))
                 val apiKey = text("apiKey") ?: previous?.secret("apiKey")?.ifEmpty { null } ?: throw ApiError.badRequest("The API key is needed")
@@ -267,7 +275,8 @@ class SourceSetup(private val http: OkHttpClient) {
             }
             "Working: ${server.description}, signed in $how; a test search found ${found.size} song${if (found.size == 1) "" else "s"}"
         }
-        SourceKind.SONOS, SourceKind.MUSIC_ASSISTANT -> com.music.server.speakers.SpeakerSetup.test(source, registry.http)
+        SourceKind.SONOS, SourceKind.MUSIC_ASSISTANT ->
+            com.music.server.speakers.SpeakerSetup.test(source, registry.clientFor(source), discover = registry.trusted(source))
         else -> {
             val music = registry.music(source) ?: throw ApiError.badRequest("Nothing to test")
             val found = service(source.kind.label) { music.search("love", 3) }
@@ -326,7 +335,11 @@ class SourceRegistry(
     /** For sources people added for themselves: never the server's own machine (see [NetworkGuard]). */
     private val guarded: OkHttpClient by lazy { http.newBuilder().addNetworkInterceptor(NetworkGuard.interceptor(NetworkGuard.Reach.NO_LOOPBACK)).build() }
 
-    private fun clientFor(source: StoredSource): OkHttpClient = if (source.ownerId == null || ownerTrusted(source.ownerId)) http else guarded
+    /** Whether [source] is shared or an admin's, so it may reach anywhere (see [NetworkGuard]). */
+    fun trusted(source: StoredSource): Boolean = source.ownerId == null || ownerTrusted(source.ownerId)
+
+    /** The client [source] fetches with: checked for someone's own source. */
+    fun clientFor(source: StoredSource): OkHttpClient = if (trusted(source)) http else guarded
 
     private val instances = ConcurrentHashMap<String, Pair<Long, MusicSource>>()
     private val siriusXmClients = ConcurrentHashMap<String, Pair<Long, SiriusXmClient>>()
@@ -405,6 +418,19 @@ class SourceRegistry(
      * go to the apps), with the credentials of a source on that server added to fetch it; null
      * for any other address.
      */
+    /**
+     * Whether artwork at [url] is on the server of a shared or an admin's source (a Jellyfin on
+     * this machine, say), which may be reached anywhere. Any other image address (a radio
+     * station's logo, or one someone's own source handed out) mustn't reach this machine.
+     */
+    suspend fun artworkTrusted(url: String): Boolean {
+        val wanted = url.toHttpUrlOrNull() ?: return false
+        return store.all().any { source ->
+            source.enabled && trusted(source) && source.setting("serverUrl")?.toHttpUrlOrNull()
+                ?.let { it.host.equals(wanted.host, ignoreCase = true) && it.port == wanted.port } == true
+        }
+    }
+
     suspend fun authorizeArtwork(url: String): String? {
         if (!url.contains("/rest/getCoverArt")) return null
         for ((_, music) in instances.values) (music as? SubsonicSource)?.authorize(url)?.let { return it }

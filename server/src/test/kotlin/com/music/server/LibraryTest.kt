@@ -153,7 +153,7 @@ class LibraryTest {
     fun `artwork is only fetched for signed addresses, and only images`() = serverTest { services ->
         val images = MockWebServer().apply {
             dispatcher = object : Dispatcher() {
-                override fun dispatch(request: RecordedRequest) = when (request.path) {
+                override fun dispatch(request: RecordedRequest) = when (request.path?.substringBefore('?')) {
                     "/cover.jpg" -> MockResponse().setHeader("Content-Type", "image/jpeg").setBody("JPEG")
                     else -> MockResponse().setHeader("Content-Type", "text/html").setBody("<script>alert(1)</script>")
                 }
@@ -163,7 +163,19 @@ class LibraryTest {
         try {
             val client = createClient { }
             val good = services.artwork.wrap(images.url("/cover.jpg").toString())!!
-            assertEquals("JPEG", client.get(good).bodyAsText())
+            // On this machine, and no source's server: not fetched (anyone's source can hand out
+            // an image address, and this one would reach the server's own machine).
+            assertEquals(HttpStatusCode.NotFound, client.get(good).status)
+            // The image server is a shared source's server (a Jellyfin here, say): it's fetched.
+            services.sources.create(
+                ownerId = null,
+                kind = com.music.server.sources.SourceKind.JELLYFIN,
+                name = "Home",
+                settings = kotlinx.serialization.json.JsonObject(mapOf("serverUrl" to kotlinx.serialization.json.JsonPrimitive(images.url("/").toString().trimEnd('/')))),
+                secrets = kotlinx.serialization.json.JsonObject(emptyMap()),
+            )
+            val again = services.artwork.wrap(images.url("/cover.jpg").toString() + "?again")!!
+            assertEquals("JPEG", client.get(again).bodyAsText())
             assertEquals(HttpStatusCode.NotFound, client.get("/api/art?u=${images.url("/cover.jpg").toString().encodeURLParameter()}&s=forged").status)
             assertEquals(HttpStatusCode.NotFound, client.get(services.artwork.wrap(images.url("/page.html").toString())!!).status)
             assertEquals(images.url("/cover.jpg").toString(), services.artwork.unwrap(good))

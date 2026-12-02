@@ -187,6 +187,14 @@ class OrchestratorTest {
     }
 
     @Test
+    fun `a name alone never signs in an admin`() = serverTest(services()) { services ->
+        services.configure(sso = false)
+        services.users.create("alice", password = "local-password", role = com.music.server.auth.Role.ADMIN)
+        send(ticket(username = "alice")).refused()
+        send(ticket(username = "alice", oidcSub = null, oidcIss = null)).refused()
+    }
+
+    @Test
     fun `another identity provider's subject is not this server's`() = serverTest(services()) { services ->
         services.configure()
         services.users.create("maddie", oidcIssuer = "${provider}music/", oidcSubject = "sub-123")
@@ -232,9 +240,13 @@ class OrchestratorTest {
     }
 
     @Test
-    fun `the public address counts as this server, and so does the address the request came to`() = serverTest(services()) { services ->
+    fun `with a public address, that's the only one that counts as this server`() = serverTest(services()) { services ->
         services.configure(publicUrl = "https://music.example.com")
         assertEquals(HttpStatusCode.OK, send(ticket(audience = "https://music.example.com/")).status)
+        // The address a request came to is the sender's to choose (its Host header): not enough.
+        send(ticket(audience = "http://localhost")).refused()
+        // Without one, the address it was reached at is this server.
+        services.configure(publicUrl = "")
         assertEquals(HttpStatusCode.OK, send(ticket(audience = "http://localhost")).status)
     }
 

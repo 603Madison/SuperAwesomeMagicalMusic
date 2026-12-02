@@ -177,7 +177,9 @@ fun Route.authRoutes(services: Services) {
             services.throttle.attempt(attempt)
             val (user, claims) = try {
                 val claims = services.orchestrator.verify(
-                    request.ticket, settings.orchestratorUrl, listOfNotNull(settings.publicUrl.takeIf { it.isNotBlank() }, requestBase(call)), ORCHESTRATOR_APP,
+                    // Meant for this server: its public address when it has one (the address a request
+                    // came to is the sender's to choose), else the address it was reached at.
+                    request.ticket, settings.orchestratorUrl, listOf(settings.publicUrl.takeIf { it.isNotBlank() } ?: requestBase(call)), ORCHESTRATOR_APP,
                 )
                 orchestratorUser(services, claims) to claims
             } catch (e: OrchestratorTickets.Refused) {
@@ -344,6 +346,9 @@ private suspend fun orchestratorUser(services: Services, claims: OrchestratorTic
         user.breakGlass -> "the break-glass admin never signs in this way"
         user.disabled -> "their account is turned off"
         user.oidc -> "their account here belongs to an identity provider the ticket doesn't name"
+        // A name alone is the orchestrator's word for who it is: enough for a listener, not for an
+        // admin, who signs in with a password or through this server's identity provider.
+        user.isAdmin -> "an admin's account needs the identity provider (or a password), not just a name"
         else -> return user
     }
     throw OrchestratorTickets.Refused("$who: $why")

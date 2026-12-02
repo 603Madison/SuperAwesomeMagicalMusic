@@ -129,6 +129,15 @@ class SecurityTest {
     }
 
     @Test
+    fun `saying Upgrade doesn't get a body past the limit`() {
+        // A WebSocket opening (a GET) carries no body; anything else saying "Upgrade" is held to it.
+        assertTrue(com.music.server.util.BodyLimit.opensWebSocket(io.ktor.http.HttpMethod.Get, "websocket"))
+        assertFalse(com.music.server.util.BodyLimit.opensWebSocket(io.ktor.http.HttpMethod.Post, "websocket"))
+        assertFalse(com.music.server.util.BodyLimit.opensWebSocket(io.ktor.http.HttpMethod.Put, "x"))
+        assertFalse(com.music.server.util.BodyLimit.opensWebSocket(io.ktor.http.HttpMethod.Get, null))
+    }
+
+    @Test
     fun `a shared source's details are for whoever set it up`() = serverTest { services ->
         services.users.create("sam", password = "correct horse")
         services.sources.create(

@@ -66,9 +66,17 @@ object SpeakerSetup {
 
     /**
      * The settings and secrets for a Sonos or Music Assistant source from [fields], checking it
-     * answers. [checkedUrl] refuses addresses the person may not point the server at.
+     * answers. [checkedUrl] refuses addresses the person may not point the server at. [untrusted]:
+     * someone's own source, which plays on the speakers at its addresses rather than finding them.
      */
-    suspend fun configure(kind: SourceKind, fields: JsonObject, previous: StoredSource?, http: OkHttpClient, checkedUrl: (String) -> String): Pair<JsonObject, JsonObject> {
+    suspend fun configure(
+        kind: SourceKind,
+        fields: JsonObject,
+        previous: StoredSource?,
+        http: OkHttpClient,
+        checkedUrl: (String) -> String,
+        untrusted: Boolean = false,
+    ): Pair<JsonObject, JsonObject> {
         fun text(key: String): String? = (fields[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
         fun given(key: String): String? = if (fields.containsKey(key)) text(key) else previous?.setting(key)
         val forSpeakers = given("speakerUrl")?.let { raw ->
@@ -86,6 +94,10 @@ object SpeakerSetup {
                     base
                 }
                 if (!discover && bases.isEmpty()) throw ApiError.badRequest("Turn on finding speakers, or add a speaker's address")
+                // Every Sonos in the house isn't one person's: their own source names its speakers.
+                if (untrusted && bases.isEmpty()) {
+                    throw ApiError.badRequest("Add your speaker's address (finding speakers on the network is for the server's shared Sonos)")
+                }
                 if (bases.isNotEmpty()) {
                     // One that's given must answer; the household's other speakers come through it.
                     val groups = SonosNetwork(http, bases, discover = false).refresh()
@@ -118,10 +130,13 @@ object SpeakerSetup {
         }
     }
 
-    /** Checks a saved Sonos or Music Assistant source reaches its speakers, saying which. */
-    suspend fun test(source: StoredSource, http: OkHttpClient): String = when (source.kind) {
+    /**
+     * Checks a saved Sonos or Music Assistant source reaches its speakers, saying which. [discover]:
+     * whether it may look for Sonos speakers on the network (only a shared or an admin's source).
+     */
+    suspend fun test(source: StoredSource, http: OkHttpClient, discover: Boolean = true): String = when (source.kind) {
         SourceKind.SONOS -> {
-            val network = SonosNetwork(http, addresses(source.setting("addresses")), source.settingBool("discover", true))
+            val network = SonosNetwork(http, addresses(source.setting("addresses")), discover && source.settingBool("discover", true))
             val groups = network.refresh()
             if (groups.isEmpty()) throw ApiError.badRequest(network.problem ?: "No Sonos speakers found")
             "Working: ${count(groups.size, "place")} to play (${groups.joinToString(", ") { it.name }.take(200)})"
