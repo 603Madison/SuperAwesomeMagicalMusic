@@ -45,6 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -246,7 +247,7 @@ private fun RemoteControls(device: ConnectDevice) {
     var seeked by remember(device.state) { mutableStateOf<Pair<Long, Long>?>(null) }
     val reported = remember(now, device) { c.devices.positionOf(device) }
     val position = seeked?.takeIf { (_, at) -> now - at < 3_000 }?.let { (to, at) -> to + if (state.playing) now - at else 0 } ?: reported
-    var volume by remember(device.id, state.volume) { mutableStateOf(state.volume.toFloat()) }
+    var volume by remember(device.id, state.volume) { mutableFloatStateOf(state.volume.toFloat()) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Artwork(track.artworkUrl, 56.dp, corner = 10.dp)

@@ -70,7 +70,7 @@ class LiteStationTest {
             listening = thread(isDaemon = true) {
                 runCatching {
                     http.newCall(Request.Builder().url("$base/api/live/radio/personal/station/mine/stream?tz=UTC&listener=lite1").header("Cookie", cookie).build())
-                        .execute().use { response -> response.body.byteStream().use { input -> val buffer = ByteArray(8192); while (input.read(buffer) >= 0) Unit } }
+                        .execute().use { response -> response.body.byteStream().use { input -> val buffer = ByteArray(8192); while (input.read(buffer) >= 0) { /* read to the end */ } } }
                 }
             }
             val first = waitFor { services.personalRadio.onAir(user, StationKind.MINE)?.current?.song?.key }

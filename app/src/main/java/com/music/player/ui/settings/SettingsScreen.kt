@@ -263,7 +263,7 @@ private fun PlaybackSection(settings: AppSettings, viewModel: SettingsViewModel)
             },
             style = MaterialTheme.typography.labelLarge,
         )
-        var boost by remember(playback.bassBoost) { mutableStateOf(playback.bassBoost.toFloat()) }
+        var boost by remember(playback.bassBoost) { mutableFloatStateOf(playback.bassBoost.toFloat()) }
         Slider(
             value = boost,
             onValueChange = { boost = it },

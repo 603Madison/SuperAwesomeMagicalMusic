@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -189,7 +190,7 @@ fun SleepTimerDialog(isLive: Boolean, onDismiss: () -> Unit) {
             Column {
                 when (val current = state) {
                     is SleepTimerState.At -> {
-                        var now by remember { mutableStateOf(System.currentTimeMillis()) }
+                        var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
                         LaunchedEffect(current) {
                             while (true) {
                                 now = System.currentTimeMillis()

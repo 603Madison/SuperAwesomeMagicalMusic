@@ -56,6 +56,9 @@ fun Route.connectRoutes(services: Services) {
             for (frame in incoming) {
                 if (frame is Frame.Text) services.connect.receive(device, frame.readText())
             }
+        } catch (_: java.io.IOException) {
+            // The device went away without saying so (no answer to pings: a phone out of range,
+            // a laptop asleep). That's leaving, not a fault worth an error in the log.
         } finally {
             watch.cancel()
             services.connect.leave(device)

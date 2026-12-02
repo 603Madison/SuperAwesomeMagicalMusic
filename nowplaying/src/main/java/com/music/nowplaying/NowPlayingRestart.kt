@@ -14,6 +14,8 @@ import androidx.core.app.NotificationCompat
  */
 class NowPlayingRestart : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // Only the system's own broadcasts (the receiver isn't exported, but say so anyway).
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         if (!NowPlaying.isOn(context) || !NowPlaying.hasMicrophone(context)) return
         val host = context.applicationContext as? NowPlayingHost ?: return
         NowPlayingService.channel(context)

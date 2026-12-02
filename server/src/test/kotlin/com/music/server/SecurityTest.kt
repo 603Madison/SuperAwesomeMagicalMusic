@@ -64,7 +64,7 @@ class SecurityTest {
             val radio = Request.Builder().url(local.url("/stream")).reach(NetworkGuard.Reach.PUBLIC).build()
             assertThrows(NetworkGuard.Refused::class.java) { client.newCall(radio).execute().close() }
             // Untagged (an admin's own source on this machine), it goes.
-            client.newCall(Request.Builder().url(local.url("/x")).build()).execute().use { assertEquals("secret", it.body!!.string()) }
+            client.newCall(Request.Builder().url(local.url("/x")).build()).execute().use { assertEquals("secret", it.body.string()) }
             // A client for people's own sources refuses this machine by default.
             val guarded = OkHttpClient.Builder().addNetworkInterceptor(NetworkGuard.interceptor(NetworkGuard.Reach.NO_LOOPBACK)).build()
             assertThrows(NetworkGuard.Refused::class.java) { guarded.newCall(Request.Builder().url(local.url("/y")).build()).execute().close() }

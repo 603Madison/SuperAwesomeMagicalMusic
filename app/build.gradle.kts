@@ -76,7 +76,7 @@ android {
 
     sourceSets {
         // Room schemas for the migration tests (Robolectric reads the debug variant's assets).
-        getByName("debug").assets.srcDir("$projectDir/schemas")
+        getByName("debug").assets.directories.add("$projectDir/schemas")
     }
 }
 

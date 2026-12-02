@@ -20,10 +20,14 @@ when the request doesn't mention one:
    job) republishes the F-Droid repo on GitHub Pages (see `fdroid/README.md`) and (its `image`
    job) pushes the server's container image to `ghcr.io/603madison/superawesomemagicalmusic`,
    and (its `desktop` job) adds the Linux desktop app's packages
-   (`SuperAwesomeMagicalMusic-Desktop-vX.Y.Z-amd64.deb` and `-x86_64.rpm`).
+   (`SuperAwesomeMagicalMusic-Desktop-vX.Y.Z-amd64.deb` and `-x86_64.rpm`),
    and (its `tuner-image` job) pushes the RTL-SDR tuner's image (amd64 and arm64) to
    `ghcr.io/603madison/superawesomemagicalmusic-tuner`.
    Check that all five jobs succeed. (Claude sessions can't push tags; pushing a `v*` tag also triggers the workflow.)
+   Pass `commit` as the full 40-character SHA (a short one fails at checkout). The `fdroid / publish`
+   job's "Deploy to GitHub Pages" step sometimes fails on GitHub's side ("No artifacts named
+   github-pages", "Deployment failed, try again later"): run `fdroid.yml` on its own with
+   `releases: 5`, which republishes the repo.
    The release also gets the third APK, `SuperAwesomeMagicalMusic-Mini-vX.Y.Z.apk` (the app for
    flip phones, from `mini/`), and the F-Droid repo lists it too.
 4. Copy `connect/build/outputs/apk/release/connect-release.apk` to `SuperAwesomeMagicalMusic-vX.Y.Z.apk` and

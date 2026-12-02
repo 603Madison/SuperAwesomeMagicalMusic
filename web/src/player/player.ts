@@ -145,7 +145,10 @@ function reportListen() {
   if (listenedMs < needed) return;
   reported = true;
   const track = asSong(current?.track ?? item.track);
-  api.addListens([{ track, playedAt: Date.now() - listenedMs, listenedMs, client: "web" }]).catch(() => undefined);
+  // Whole milliseconds: the time heard is added up from performance.now(), which has fractions,
+  // and the server takes these as integers (a fraction got the listen refused).
+  const ms = Math.round(listenedMs);
+  api.addListens([{ track, playedAt: Date.now() - ms, listenedMs: ms, client: "web" }]).catch(() => undefined);
 }
 
 /**
@@ -526,7 +529,8 @@ async function playAudio() {
 function prefetchNext() {
   const { queue, index } = state();
   const next = queue[index + 1];
-  if (next) resolve(next.track).catch(() => undefined);
+  // Live radio and Pandora station songs play from their own addresses: nothing to look up ahead.
+  if (next && !liveStreamOf(next.track)) resolve(next.track).catch(() => undefined);
 }
 
 function nextIndex(): number | null {
