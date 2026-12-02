@@ -692,6 +692,8 @@ input[type="range"]:disabled { cursor: default; opacity: 0.5; }
 .np-dot { color: var(--faint); }
 .np-quality { font-size: 0.76rem; color: var(--faint); letter-spacing: 0.02em; min-height: 1em; }
 .np-meta .icon-btn { color: var(--muted); }
+/* A thumb or toggle that's on keeps its colour here too (this rule would otherwise grey it). */
+.np-meta .icon-btn.is-active { color: var(--primary); }
 .np-meta .icon-btn:hover { background: rgb(255 255 255 / 0.1); color: #fff; }
 
 .np-fullscreen {
