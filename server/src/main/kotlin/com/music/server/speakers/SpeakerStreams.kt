@@ -243,4 +243,3 @@ val SpeakerTarget.Profile.code: String get() = if (this == SpeakerTarget.Profile
 val ApiTrack.isLiveStream: Boolean
     get() = source == SourceType.RADIO || (source == SourceType.SIRIUSXM && sourceId.startsWith("channel:"))
 
-private fun ContentType.withoutParameters(): ContentType = ContentType(contentType, contentSubtype)

@@ -1,7 +1,7 @@
 package com.music.player.playback
 
+import android.os.Bundle
 import androidx.core.net.toUri
-import androidx.core.os.bundleOf
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -33,7 +33,7 @@ fun Track.toMediaItem(): MediaItem {
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
                 .setMediaType(if (isLive) MediaMetadata.MEDIA_TYPE_RADIO_STATION else MediaMetadata.MEDIA_TYPE_MUSIC)
-                .setExtras(bundleOf(EXTRA_TRACK to AppJson.encodeToString(Track.serializer(), this)))
+                .setExtras(Bundle().apply { putString(EXTRA_TRACK, AppJson.encodeToString(Track.serializer(), this@toMediaItem)) })
                 .build(),
         )
         .build()

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,7 +44,6 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,7 +71,9 @@ fun SignInScreen(finishing: Boolean, error: String?, orchestratorOffer: Orchestr
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf(error) }
     var username by rememberSaveable { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    // A secure field keeps its own text (shown as dots, never in the keyboard's suggestions).
+    val passwordField = rememberTextFieldState()
+    val password = passwordField.text.toString()
     var showPassword by remember { mutableStateOf(false) }
     // Signing in with a code typed on another device: the code, once the server has given one.
     var code by remember { mutableStateOf<DeviceStart?>(null) }
@@ -162,12 +165,9 @@ fun SignInScreen(finishing: Boolean, error: String?, orchestratorOffer: Orchestr
             }
             if (auth.localLogin || showPassword || auth.oidc == null) {
                 OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
-                    password, { password = it },
+                OutlinedSecureTextField(
+                    state = passwordField,
                     label = { Text("Password") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedButton(

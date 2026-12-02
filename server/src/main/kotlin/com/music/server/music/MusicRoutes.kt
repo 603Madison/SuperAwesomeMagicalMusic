@@ -192,7 +192,7 @@ fun Route.musicRoutes(services: Services) {
                     val type = response.header(HttpHeaders.ContentType).orEmpty()
                     val body = response.body
                     // Only images: anything else from our address could be used against the web player.
-                    if (!response.isSuccessful || body == null || !type.startsWith("image/") || type.contains("svg")) {
+                    if (!response.isSuccessful || !type.startsWith("image/") || type.contains("svg")) {
                         throw ApiError.notFound()
                     }
                     if (body.contentLength() > MAX_ART_BYTES) throw ApiError.notFound()

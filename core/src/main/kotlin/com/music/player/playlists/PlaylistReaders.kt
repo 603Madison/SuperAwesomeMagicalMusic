@@ -392,7 +392,7 @@ object ImportMatcher {
                 song.isrc != null && candidate.isrc.equals(song.isrc, ignoreCase = true) -> true
                 song.artist.isNotBlank() && TrackMatcher.matches(candidate, wanted) -> true
                 swapped != null && TrackMatcher.matches(candidate, swapped) -> true
-                else -> wholeLine != null && TrackMatcher.normalizeTitle(candidate.title) == wholeLine && TrackMatcher.sameVariant(candidate.title, song.line!!)
+                else -> wholeLine != null && TrackMatcher.normalizeTitle(candidate.title) == wholeLine && TrackMatcher.sameVariant(candidate.title, song.line)
             }
         }
     }

@@ -41,10 +41,10 @@ class LibraryCallback(
     private fun art(url: String?) = MediaItems.artworkUri(server, url, 256)
 
     override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-        if (mayBrowse(controller)) return MediaSession.ConnectionResult.AcceptedResultBuilder(session).build()
+        if (mayBrowse(controller)) return acceptedWithDefaults().build()
         // Any app can connect to a media service. Others get play/pause/skip, as for any media
         // app, but can't read the library, search with your account or queue things.
-        return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+        return acceptedWithDefaults()
             .setAvailableSessionCommands(SessionCommands.EMPTY)
             .setAvailablePlayerCommands(
                 MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
@@ -188,7 +188,11 @@ class LibraryCallback(
         MediaSession.MediaItemsWithStartPosition(mediaItems.flatMap { expand(it).first }, startIndex, startPositionMs)
     }
 
-    override fun onPlaybackResumption(mediaSession: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+    override fun onPlaybackResumption(
+        mediaSession: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        isForPlayback: Boolean,
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
         scope.future(Dispatchers.IO) {
             val saved = queueStore.load() ?: return@future MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0)
             val items = saved.ids.mapNotNull { MediaItems.track(it) }.map { MediaItems.playable(it, server, ::art) }
@@ -270,3 +274,13 @@ class LibraryCallback(
         private const val LOCAL_RADIO = "localradio:"
     }
 }
+
+/**
+ * What Media3's old one-argument AcceptedResultBuilder started with: a library session's own
+ * commands and every player command. The two-argument one gives less to controllers Android
+ * doesn't count as trusted, which Android Auto isn't on every phone, so it's set out here.
+ */
+@OptIn(UnstableApi::class)
+private fun acceptedWithDefaults() = MediaSession.ConnectionResult.AcceptedResultBuilder()
+    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS)
+    .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)

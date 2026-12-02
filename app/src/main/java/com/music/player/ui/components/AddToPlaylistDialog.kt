@@ -48,7 +48,7 @@ fun AddToPlaylistDialog(tracks: List<Track>, onDismiss: () -> Unit, onDone: (Str
                         ListItem(
                             modifier = Modifier.fillMaxWidth().clickable { creating = true },
                             leadingContent = { Icon(Icons.Default.Add, contentDescription = null) },
-                            headlineContent = { Text("New playlist") },
+                            content = { Text("New playlist") },
                         )
                     }
                     items(playlists, key = { it.id }) { playlist ->
@@ -60,7 +60,7 @@ fun AddToPlaylistDialog(tracks: List<Track>, onDismiss: () -> Unit, onDone: (Str
                                 }
                             },
                             leadingContent = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null) },
-                            headlineContent = { Text(playlist.name) },
+                            content = { Text(playlist.name) },
                             supportingContent = { Text("${playlist.trackCount} songs") },
                         )
                     }

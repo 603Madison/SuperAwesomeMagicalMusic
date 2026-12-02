@@ -1,5 +1,6 @@
 package com.music.connect.ui
 
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -187,7 +188,7 @@ fun TrackMenu(track: ApiTrack, downloaded: Boolean, extraActions: List<Pair<Stri
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, "More") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            MenuRow("Play next", Icons.Rounded.PlaylistPlay) { open = false; player.playNext(listOf(track)) }
+            MenuRow("Play next", Icons.AutoMirrored.Rounded.PlaylistPlay) { open = false; player.playNext(listOf(track)) }
             MenuRow("Add to queue", Icons.AutoMirrored.Rounded.QueueMusic) { open = false; player.addToQueue(listOf(track)) }
             if (track.isSong || track.isStationTrack) {
                 MenuRow("Add to playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) { open = false; addTo = true }

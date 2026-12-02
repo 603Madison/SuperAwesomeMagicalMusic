@@ -66,7 +66,7 @@ fun TrackRow(
             ListItemDefaults.colors()
         },
         leadingContent = { Artwork(track.artworkUrl, 48.dp) },
-        headlineContent = {
+        content = {
             Text(
                 track.title,
                 maxLines = 1,

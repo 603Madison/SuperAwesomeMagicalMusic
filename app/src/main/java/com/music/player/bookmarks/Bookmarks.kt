@@ -64,7 +64,6 @@ class Bookmarks(private val file: File, private val clock: () -> Long = System::
                 }
             }.onFailure { Log.w(TAG, "Couldn't save bookmarks", it) }
         }
-        Unit
     }
 
     private fun load(): List<Bookmark> = runCatching {

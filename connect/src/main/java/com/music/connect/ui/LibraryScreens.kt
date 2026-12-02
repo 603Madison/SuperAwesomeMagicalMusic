@@ -448,7 +448,7 @@ fun PlaylistScreen(id: String, onGone: () -> Unit) {
                 available = available,
                 note = entry.addedBy?.takeIf { playlist.shared }?.let { "added by " + if (it.id == me) "you" else it.label },
                 extraActions = buildList {
-                    add("Remove from playlist" to { scope.launch { c.library.remove(id, listOf(entry.entryId)) }; Unit })
+                    add("Remove from playlist" to { scope.launch { c.library.remove(id, listOf(entry.entryId)) } })
                     if (i > 0) add("Move up" to { reorder(scope, c, id, entries.map { it.entryId }, i, i - 1) })
                     if (i < entries.size - 1) add("Move down" to { reorder(scope, c, id, entries.map { it.entryId }, i, i + 1) })
                 },
@@ -666,7 +666,7 @@ fun DownloadsScreen() {
             itemsIndexed(waiting, key = { _, d -> "w-${d.track.key}" }) { i, d ->
                 CardItem(i, waiting.size) {
                     Column {
-                        TrackRow(d.track, onClick = {}, extraActions = listOf("Cancel" to { scope.launch { c.downloads.remove(d.track) }; Unit }))
+                        TrackRow(d.track, onClick = {}, extraActions = listOf("Cancel" to { scope.launch { c.downloads.remove(d.track) } }))
                         d.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 72.dp, end = 12.dp, bottom = 6.dp)) }
                     }
                 }

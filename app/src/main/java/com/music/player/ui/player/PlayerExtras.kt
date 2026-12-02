@@ -206,14 +206,14 @@ fun SleepTimerDialog(isLive: Boolean, onDismiss: () -> Unit) {
                 SleepTimer.CHOICES_MINUTES.forEach { minutes ->
                     ListItem(
                         modifier = Modifier.clickable { timer.stopIn(minutes); onDismiss() },
-                        headlineContent = { Text(if (minutes < 60 || minutes % 60 != 0) "$minutes minutes" else "${minutes / 60} hour") },
+                        content = { Text(if (minutes < 60 || minutes % 60 != 0) "$minutes minutes" else "${minutes / 60} hour") },
                         colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
                 }
                 if (!isLive) {
                     ListItem(
                         modifier = Modifier.clickable { timer.stopAtEndOfSong(); onDismiss() },
-                        headlineContent = { Text("End of this song") },
+                        content = { Text("End of this song") },
                         colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
                 }

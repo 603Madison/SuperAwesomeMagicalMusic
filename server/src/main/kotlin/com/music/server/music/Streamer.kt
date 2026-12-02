@@ -127,8 +127,8 @@ class Streamer(
                         response.header(HttpHeaders.ContentRange) ?: response.header(HttpHeaders.ContentLength)?.let { "$it bytes" },
                     ).joinToString(", ", prefix = " (", postfix = ")").takeIf { it != " ()" }.orEmpty()
                 val body = response.body
-                if (!response.isSuccessful || body == null) {
-                    body?.string()?.trim()?.take(300)?.takeIf { it.isNotEmpty() }?.let { lines += "It said: $it" }
+                if (!response.isSuccessful) {
+                    body.string().trim().take(300).takeIf { it.isNotEmpty() }?.let { lines += "It said: $it" }
                     return@use
                 }
                 val source = body.source()
@@ -181,7 +181,7 @@ class Streamer(
                 }
                 upstream.code != 200 && upstream.code != 206 -> throw ApiError.upstream("The source answered HTTP ${upstream.code}")
             }
-            val body = upstream.body ?: throw ApiError.upstream("The source sent nothing")
+            val body = upstream.body
             val contentType = MediaTypes.relayed(upstream.header(HttpHeaders.ContentType))
                 ?.takeIf { it.contentType == "audio" || it.contentType == "video" || it.match(MediaTypes.OGG) }
                 ?: contentTypeFor(current.fileExtension)

@@ -1,5 +1,7 @@
 package com.music.player.ui.player
 
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -59,7 +61,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -155,7 +156,7 @@ fun NowPlayingSheet(onDismiss: () -> Unit) {
     var showSleepTimer by remember { mutableStateOf(false) }
     if (showLyrics) LyricsSheet(onDismiss = { showLyrics = false })
     if (showSleepTimer) SleepTimerDialog(isLive = state.current?.isLive == true, onDismiss = { showSleepTimer = false })
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     val track = state.current
 
     val accent by animateColorAsState(rememberArtworkColor(track?.artworkUrl) ?: MaterialTheme.colorScheme.primary, label = "sheet-accent")
@@ -343,7 +344,7 @@ fun NowPlayingSheet(onDismiss: () -> Unit) {
                         containerColor = if (index == state.currentIndex) accent.copy(alpha = 0.16f) else Color.Transparent,
                     ),
                     leadingContent = { Artwork(item.artworkUrl, 44.dp, corner = 10.dp) },
-                    headlineContent = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    content = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(item.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     trailingContent = {
                         if (index != state.currentIndex) {

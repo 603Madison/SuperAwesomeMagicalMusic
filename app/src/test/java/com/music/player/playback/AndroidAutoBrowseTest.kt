@@ -20,7 +20,10 @@ import org.robolectric.annotation.Config
 /**
  * Browses the library the way Android Auto does: with AndroidX's MediaBrowserCompat, the hints
  * Android Auto sends, and paged subscriptions, over the legacy MediaBrowserService interface.
+ * MediaBrowserCompat is deprecated for apps, but it's how Android Auto still connects, so it's
+ * the very thing tested here.
  */
+@Suppress("DEPRECATION")
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class AndroidAutoBrowseTest {

@@ -45,7 +45,6 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -240,7 +239,7 @@ fun PlayerScreen(onClose: () -> Unit) {
             itemsIndexed(state.queue, key = { i, t -> "$i-${t.key}" }) { i, queued ->
                 if (i < state.index) return@itemsIndexed
                 CardItem(i - state.index.coerceAtLeast(0), upcoming) {
-                    TrackRow(queued, onClick = { player.jumpTo(i) }, current = i == state.index, downloaded = queued.key in downloaded, extraActions = listOf("Remove from queue" to { player.remove(i); Unit }))
+                    TrackRow(queued, onClick = { player.jumpTo(i) }, current = i == state.index, downloaded = queued.key in downloaded, extraActions = listOf("Remove from queue" to { player.remove(i) }))
                 }
             }
         } else {
@@ -257,7 +256,7 @@ internal fun Progress(positionMs: Long, durationMs: Long, accent: androidx.compo
     var dragging by remember { mutableStateOf<Float?>(null) }
     val fraction = dragging ?: if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-        Slider(
+        ValueSlider(
             value = fraction,
             onValueChange = { dragging = it },
             onValueChangeFinished = { dragging?.let { onSeek((it * durationMs).toLong()) }; dragging = null },

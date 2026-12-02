@@ -177,7 +177,7 @@ object SiriusXmParser {
                 line.startsWith("#EXT-X-STREAM-INF:") ->
                     bandwidth = BANDWIDTH.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0
                 bandwidth != null && line.isNotEmpty() && !line.startsWith("#") -> {
-                    variants += bandwidth!! to java.net.URI(playlistUrl).resolve(line).toString()
+                    variants += bandwidth to java.net.URI(playlistUrl).resolve(line).toString()
                     bandwidth = null
                 }
             }

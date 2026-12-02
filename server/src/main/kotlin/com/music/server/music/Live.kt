@@ -115,7 +115,7 @@ class LiveProxy(http: OkHttpClient, private val box: SecretBox, private val cloc
         var handedOff = false
         try {
             if (response.code != 200 && response.code != 206) throw ApiError.upstream("The stream answered HTTP ${response.code}")
-            val body = response.body ?: throw ApiError.upstream("The stream sent nothing")
+            val body = response.body
             response.header(HttpHeaders.ContentRange)?.let { call.response.header(HttpHeaders.ContentRange, it) }
             response.header(HttpHeaders.AcceptRanges)?.let { call.response.header(HttpHeaders.AcceptRanges, it) }
             val type = MediaTypes.relayed(response.header(HttpHeaders.ContentType)) ?: ContentType.Application.OctetStream
@@ -144,7 +144,7 @@ class LiveProxy(http: OkHttpClient, private val box: SecretBox, private val cloc
         var handedOff = false
         try {
             if (!response.isSuccessful) throw ApiError.upstream("The station answered HTTP ${response.code}")
-            val body = response.body ?: throw ApiError.upstream("The station sent nothing")
+            val body = response.body
             val metaInterval = response.header("icy-metaint")?.toIntOrNull()?.takeIf { it in 1..1_000_000 }
             val type = when (val raw = response.header(HttpHeaders.ContentType)?.substringBefore(';')?.trim()?.lowercase()) {
                 "audio/aacp", "audio/x-aac" -> ContentType("audio", "aac")

@@ -123,7 +123,7 @@ private fun DownloadRow(download: DownloadEntity, onPlay: () -> Unit, onRetry: (
     ListItem(
         modifier = Modifier.clickable(enabled = download.status == DownloadStatus.COMPLETED, onClick = onPlay),
         leadingContent = { Artwork(download.track.artworkUrl, 48.dp) },
-        headlineContent = { Text(download.track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        content = { Text(download.track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column {
                 Text(download.track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -1,6 +1,12 @@
 package com.music.player.ui.settings
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.material3.OutlinedSecureTextField
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import android.content.ClipData
+import com.music.player.ui.components.ValueSlider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +44,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,8 +64,6 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.player.data.LidarrRequestEntity
@@ -264,7 +267,7 @@ private fun PlaybackSection(settings: AppSettings, viewModel: SettingsViewModel)
             style = MaterialTheme.typography.labelLarge,
         )
         var boost by remember(playback.bassBoost) { mutableFloatStateOf(playback.bassBoost.toFloat()) }
-        Slider(
+        ValueSlider(
             value = boost,
             onValueChange = { boost = it },
             onValueChangeFinished = { viewModel.setPlayback(playback.copy(bassBoost = boost.roundToInt())) },
@@ -409,7 +412,7 @@ private fun BufferSection(settings: AppSettings, viewModel: SettingsViewModel) {
             Spacer(Modifier.weight(1f))
             Text(formatBufferLength(seconds), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
-        Slider(
+        ValueSlider(
             value = position,
             onValueChange = { position = it },
             valueRange = 0f..steps.lastIndex.toFloat(),
@@ -446,7 +449,7 @@ private fun QualitySlider(label: String, icon: ImageVector, value: StreamQuality
             Spacer(Modifier.weight(1f))
             Text(qualityAt(position).label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
-        Slider(
+        ValueSlider(
             value = position,
             onValueChange = { position = it },
             valueRange = 0f..steps.size.toFloat(),
@@ -650,14 +653,41 @@ private fun Field(
     keyboardType: KeyboardType = KeyboardType.Text,
     placeholder: String? = null,
 ) {
+    if (secret) {
+        SecretField(label, value, onChange, placeholder)
+        return
+    }
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it) } },
         singleLine = true,
-        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboardType),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/**
+ * A password or key: a secure field (dots, kept out of the keyboard's suggestions), which keeps
+ * its own text. It's kept in step with [value] both ways: what's typed goes to [onChange], and a
+ * value set from elsewhere (settings loading) shows in the field.
+ */
+@Composable
+private fun SecretField(label: String, value: String, onChange: (String) -> Unit, placeholder: String?) {
+    val state = rememberTextFieldState(value)
+    val current by rememberUpdatedState(value)
+    val changed by rememberUpdatedState(onChange)
+    LaunchedEffect(value) {
+        if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { if (it != current) changed(it) }
+    }
+    OutlinedSecureTextField(
+        state = state,
+        label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it) } },
         modifier = Modifier.fillMaxWidth(),
     )
 }

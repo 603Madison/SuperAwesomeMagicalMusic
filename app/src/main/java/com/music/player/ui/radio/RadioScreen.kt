@@ -153,7 +153,7 @@ private fun SiriusXmTab(viewModel: RadioViewModel, modifier: Modifier) {
                     ListItem(
                         modifier = Modifier.clickable { actions.play(listOf(station.toTrack())) },
                         leadingContent = { Artwork(station.artworkUrl, 48.dp) },
-                        headlineContent = { Text(station.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        content = { Text(station.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text("Pandora station") },
                         trailingContent = {
                             IconButton(onClick = { viewModel.removeStation(station) }) {
@@ -241,7 +241,7 @@ private fun ArtistSearchDialog(
                         ListItem(
                             modifier = Modifier.clickable { onPick(artist) },
                             leadingContent = { Artwork(artist.artworkUrl, 40.dp) },
-                            headlineContent = { Text(artist.name) },
+                            content = { Text(artist.name) },
                         )
                     }
                 }
@@ -338,7 +338,7 @@ private fun StationRow(station: RadioStation, favorite: Boolean, distanceKm: Int
     ListItem(
         modifier = Modifier.clickable(onClick = onPlay),
         leadingContent = { Artwork(station.favicon.ifBlank { null }, 48.dp) },
-        headlineContent = { Text(station.name.trim(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        content = { Text(station.name.trim(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Text(
                 listOfNotNull(
@@ -372,7 +372,7 @@ private fun ChannelRow(channel: SxmChannel, bookmarked: Boolean, onBookmark: () 
     ListItem(
         modifier = Modifier.clickable(enabled = !channel.locked, onClick = onPlay),
         leadingContent = { Artwork(channel.logoUrl, 48.dp) },
-        headlineContent = { Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        content = { Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Text(
                 listOfNotNull(channel.number?.let { "Ch $it" }, channel.category.ifBlank { null }).joinToString(" · "),

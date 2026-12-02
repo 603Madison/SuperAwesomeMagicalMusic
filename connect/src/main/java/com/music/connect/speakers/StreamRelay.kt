@@ -73,7 +73,11 @@ class StreamRelay(http: OkHttpClient) {
         return "http://${MusicCastSpeaker.hostForUrl(local)}:$port$path"
     }
 
-    private fun serve(client: Socket) = client.use { socket ->
+    private fun serve(client: Socket) {
+        client.use { socket -> serveOn(socket) }
+    }
+
+    private fun serveOn(socket: Socket) {
         socket.soTimeout = 30_000
         val input = BufferedInputStream(socket.getInputStream())
         val head = readHead(input) ?: return
@@ -101,7 +105,7 @@ class StreamRelay(http: OkHttpClient) {
             reply["transferMode.dlna.org"] = "Streaming"
             reply["contentFeatures.dlna.org"] = "DLNA.ORG_OP=${if (ranges) "01" else "00"};DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
             respond(out, upstream.code, upstream.message.ifBlank { "OK" }, reply)
-            if (method == "GET" && upstream.isSuccessful && body != null) copy(body.byteStream(), out)
+            if (method == "GET" && upstream.isSuccessful) copy(body.byteStream(), out)
         }
     }
 

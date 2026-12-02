@@ -97,7 +97,7 @@ private fun Choice(title: String, subtitle: String, checked: Boolean, onChange: 
         modifier = Modifier.clickable { onChange(!checked) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = { Checkbox(checked = checked, onCheckedChange = onChange) },
-        headlineContent = { Text(title) },
+        content = { Text(title) },
         supportingContent = { Text(subtitle) },
     )
 }

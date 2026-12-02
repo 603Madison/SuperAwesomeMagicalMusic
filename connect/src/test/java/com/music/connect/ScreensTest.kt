@@ -11,7 +11,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
@@ -238,7 +238,7 @@ class ScreensTest {
                 val signedIn = ServerApi(http, { server.base }, { null }).login(server.base, "maddie", "correct horse", "Test phone")
                 c.prefs.signIn(server.base, signedIn.token!!, signedIn.user, "Home music")
                 c.settings.first { it.token == signedIn.token }
-                signedIn.token!!
+                signedIn.token
             }
             c.devices.start()
             // The web player, playing.

@@ -181,10 +181,10 @@ class EndToEndTest {
     @Test
     fun `the browser sign-in's code works only with this app's secret`() = runBlocking {
         // What the web page does once signed in: ask for a code for this app's challenge.
-        val cookies = mutableMapOf<String, String>()
+        val jar = mutableMapOf<String, String>()
         val browser = OkHttpClient.Builder().cookieJar(object : okhttp3.CookieJar {
-            override fun saveFromResponse(url: okhttp3.HttpUrl, cookies2: List<okhttp3.Cookie>) = cookies2.forEach { cookies[it.name] = it.value }
-            override fun loadForRequest(url: okhttp3.HttpUrl) = cookies.map { (k, v) -> okhttp3.Cookie.Builder().name(k).value(v).domain(url.host).build() }
+            override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<okhttp3.Cookie>) = cookies.forEach { jar[it.name] = it.value }
+            override fun loadForRequest(url: okhttp3.HttpUrl) = jar.map { (k, v) -> okhttp3.Cookie.Builder().name(k).value(v).domain(url.host).build() }
         }).build()
         val json = "application/json".toMediaType()
         browser.newCall(Request.Builder().url("$base/api/auth/login").post("""{"username":"maddie","password":"correct horse"}""".toRequestBody(json)).build()).execute().close()

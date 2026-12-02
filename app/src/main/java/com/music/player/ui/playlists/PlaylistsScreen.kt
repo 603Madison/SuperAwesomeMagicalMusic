@@ -134,7 +134,7 @@ fun PlaylistsScreen(onOpen: (String) -> Unit, onOpenHistory: () -> Unit = {}) {
                     androidx.compose.material3.ListItem(
                         colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                         leadingContent = { Icon(Icons.Default.History, contentDescription = null) },
-                        headlineContent = { Text("Listening history", style = MaterialTheme.typography.titleMedium) },
+                        content = { Text("Listening history", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text("Everything you've played and heard, to save or play again") },
                     )
                 }

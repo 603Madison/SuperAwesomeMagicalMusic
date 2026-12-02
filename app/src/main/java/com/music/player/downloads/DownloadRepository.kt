@@ -51,7 +51,7 @@ class DownloadRepository(
                     createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                     autoDownloaded = auto && existing?.autoDownloaded != false,
                 ),
-            ) else if (!auto && existing?.autoDownloaded == true) {
+            ) else if (!auto && existing.autoDownloaded) {
                 dao.upsert(existing.copy(autoDownloaded = false))
             }
             // KEEP leaves a running download alone but still enqueues one if its job was lost.

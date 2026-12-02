@@ -101,7 +101,7 @@ class LibraryCallback(
             // Any app can connect to a media service. Others get play/pause/skip, as for any
             // media app, but can't read the library, search with your accounts or queue things.
             log("${controller.packageName} isn't a known media client: playback controls only")
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            return acceptedWithDefaults()
                 .setAvailableSessionCommands(SessionCommands.EMPTY)
                 .setAvailablePlayerCommands(
                     MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
@@ -116,7 +116,7 @@ class LibraryCallback(
         val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
             .apply { SessionButtons.COMMANDS.forEach(::add) }
             .build()
-        return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+        return acceptedWithDefaults()
             .setAvailableSessionCommands(commands)
             .setMediaButtonPreferences(buttons.buttons(session.player))
             .build()
@@ -477,11 +477,6 @@ class LibraryCallback(
         resumable(saved)
     }
 
-    override fun onPlaybackResumption(
-        mediaSession: MediaSession,
-        controller: MediaSession.ControllerInfo,
-    ): ListenableFuture<MediaItemsWithStartPosition> = onPlaybackResumption(mediaSession, controller, true)
-
     private suspend fun resumable(saved: SavedQueue): MediaItemsWithStartPosition {
         val index = saved.index.coerceIn(saved.tracks.indices)
         val (items, start) = withStationTracks(saved.tracks.map(Track::toMediaItem), index)
@@ -527,3 +522,13 @@ class LibraryCallback(
         private const val BROWSE_TIMEOUT_MS = 15_000L
     }
 }
+
+/**
+ * What Media3's old one-argument AcceptedResultBuilder started with: a library session's own
+ * commands and every player command. The two-argument one gives less to controllers Android
+ * doesn't count as trusted, which Android Auto isn't on every phone, so it's set out here.
+ */
+@OptIn(UnstableApi::class)
+private fun acceptedWithDefaults() = MediaSession.ConnectionResult.AcceptedResultBuilder()
+    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS)
+    .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)

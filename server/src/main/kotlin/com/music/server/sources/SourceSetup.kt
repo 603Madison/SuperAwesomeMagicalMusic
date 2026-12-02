@@ -162,7 +162,7 @@ class SourceSetup(private val http: OkHttpClient) {
                     ?: TranscodeCodec.MP3
                 val password = text("password")
                 val sameAccount = previous != null && previous.setting("serverUrl") == serverUrl && previous.setting("username") == username
-                val config = if (password == null && sameAccount && previous!!.secret("accessToken").isNotEmpty()) {
+                val config = if (password == null && sameAccount && previous.secret("accessToken").isNotEmpty()) {
                     JellyfinConfig(serverUrl, username, previous.setting("userId").orEmpty(), previous.secret("accessToken"))
                 } else {
                     if (password == null) throw ApiError.badRequest("The password is needed to sign in to Jellyfin")
@@ -180,7 +180,7 @@ class SourceSetup(private val http: OkHttpClient) {
                 val serverUrl = url(required("serverUrl", "The server address"))
                 val username = text("username") ?: previous?.setting("username")
                 val sameServer = previous != null && previous.setting("serverUrl") == serverUrl
-                val sameAccount = sameServer && previous!!.setting("username") == username
+                val sameAccount = sameServer && previous.setting("username") == username
                 // What's typed now wins: a new password drops a saved API key, and the other way round.
                 val newPassword = text("password")
                 val newKey = text("apiKey")

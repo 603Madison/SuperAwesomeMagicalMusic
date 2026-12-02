@@ -88,7 +88,7 @@ private fun HistoryRow(entry: HistoryEntity) {
     ListItem(
         modifier = Modifier.clickable { actions.play(listOf(track)) },
         leadingContent = { Artwork(track.artworkUrl, 48.dp) },
-        headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        content = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Text(
                 listOfNotNull(

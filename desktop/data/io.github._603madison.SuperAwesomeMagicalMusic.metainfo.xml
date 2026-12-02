@@ -28,6 +28,7 @@
     <display_length compare="ge">360</display_length>
   </requires>
   <releases>
+    <release version="1.36.7" date="2026-12-02" />
     <release version="1.36.6" date="2026-12-02" />
     <release version="1.36.5" date="2026-12-02" />
     <release version="1.36.4" date="2026-11-30" />
