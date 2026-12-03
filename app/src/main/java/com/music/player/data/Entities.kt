@@ -60,18 +60,26 @@ data class PlaylistSummary(
     val keepDownloaded: Boolean,
 )
 
-/** An artist waiting to be checked in (and if needed added to) Lidarr once it is reachable. */
+/**
+ * A song waiting for Lidarr once it is reachable: its artist is checked in (and if needed added
+ * to) Lidarr, then the album with the song is searched for.
+ */
 @Entity(tableName = "lidarr_requests")
 data class LidarrRequestEntity(
-    /** Normalized artist name, so the same artist is only queued once. */
+    /**
+     * The song's key (normalized artist, title and version), so each song is only queued once.
+     * Requests queued by older versions hold just the normalized artist name.
+     */
     @PrimaryKey val artistKey: String,
     val artistName: String,
-    /** The song that triggered the request, for display. */
+    /** The song that was played, whose album Lidarr is asked for. */
     val trackTitle: String? = null,
     val requestedAt: Long,
     val attempts: Int = 0,
     val lastAttemptAt: Long? = null,
     val lastError: String? = null,
+    /** The album it was played from, if known, to pick the right album in Lidarr. */
+    val trackAlbum: String? = null,
 )
 
 enum class DownloadStatus { QUEUED, DOWNLOADING, COMPLETED, FAILED }

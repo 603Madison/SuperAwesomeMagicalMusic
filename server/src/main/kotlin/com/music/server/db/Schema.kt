@@ -178,6 +178,32 @@ object Schema {
         CREATE INDEX playlist_members_user ON playlist_members (user_id);
         ALTER TABLE playlist_entries ADD COLUMN added_by TEXT;
         """,
+        // 9: Lidarr gets the songs played, not only their artists: each song asked for (once per
+        // person), when each album was last searched for (so Lidarr isn't asked again and again),
+        // and the latest song's outcome on its artist's request.
+        """
+        CREATE TABLE lidarr_songs (
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            song_key TEXT NOT NULL,
+            artist TEXT NOT NULL,
+            title TEXT NOT NULL,
+            album TEXT,
+            source_id TEXT NOT NULL,
+            lidarr_album_id INTEGER,
+            lidarr_album TEXT,
+            status TEXT NOT NULL,
+            detail TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (user_id, song_key)
+        );
+        CREATE TABLE lidarr_album_searches (
+            source_id TEXT NOT NULL,
+            album_id INTEGER NOT NULL,
+            searched_at INTEGER NOT NULL,
+            PRIMARY KEY (source_id, album_id)
+        );
+        ALTER TABLE lidarr_requests ADD COLUMN song_detail TEXT;
+        """,
     )
 
     val version: Int get() = migrations.size
