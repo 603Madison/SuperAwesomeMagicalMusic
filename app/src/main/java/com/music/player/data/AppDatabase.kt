@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaylistEntity::class, PlaylistEntryEntity::class, DownloadEntity::class, LidarrRequestEntity::class,
         HistoryEntity::class, PendingScrobbleEntity::class, LidarrAddedEntity::class, CachedCopyEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -78,9 +78,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Lidarr gets the songs played (not only their artists), so queued requests remember the album played from. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE lidarr_requests ADD COLUMN trackAlbum TEXT")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "music.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

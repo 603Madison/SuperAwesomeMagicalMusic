@@ -124,6 +124,7 @@ fun MusicAppUi() {
                     is LidarrEvent.ArtistNotFound -> "Lidarr couldn't find ${event.artist}"
                     is LidarrEvent.Failed -> "Lidarr: ${event.message}"
                     is LidarrEvent.ArtistDownloaded -> "${event.artist}'s music is now in your library"
+                    is LidarrEvent.SearchingForAlbum -> "Lidarr is searching for ${event.album}, with “${event.title}”"
                 }
             },
         ).collect { snackbar.showSnackbar(it) }

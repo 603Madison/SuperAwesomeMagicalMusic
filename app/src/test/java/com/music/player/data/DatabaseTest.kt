@@ -100,4 +100,22 @@ class DatabaseTest {
             }
         }
     }
+
+    @Test
+    fun `version 4 lidarr requests stay queued, with no album, in 5`() {
+        migrations.createDatabase(DB, 4).use { db ->
+            db.execSQL(
+                "INSERT INTO lidarr_requests (artistKey, artistName, trackTitle, requestedAt, attempts) " +
+                    "VALUES ('daft punk', 'Daft Punk', 'Get Lucky', 1, 0)",
+            )
+        }
+        migrations.runMigrationsAndValidate(DB, 5, true, AppDatabase.MIGRATION_4_5).use { db ->
+            db.query("SELECT artistName, trackTitle, trackAlbum FROM lidarr_requests").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals("Daft Punk", cursor.getString(0))
+                assertEquals("Get Lucky", cursor.getString(1))
+                assertEquals(true, cursor.isNull(2))
+            }
+        }
+    }
 }

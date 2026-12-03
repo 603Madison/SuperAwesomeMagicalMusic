@@ -30,6 +30,8 @@ sealed interface LidarrEvent {
     data class Failed(val artist: String, val message: String) : LidarrEvent
     /** Lidarr has downloaded music by an artist it added for you. */
     data class ArtistDownloaded(val artist: String) : LidarrEvent
+    /** Lidarr was asked to search for [album], the album with a song that was played. */
+    data class SearchingForAlbum(val artist: String, val album: String, val title: String) : LidarrEvent
 }
 
 /** Whether the Lidarr server answered the last time the queue was processed. */
@@ -45,8 +47,11 @@ sealed interface LidarrReachability {
  *
  * Lidarr usually only answers on the home network, so requests are queued in the database and
  * sent whenever the server can be reached: right away when it can, otherwise on the next network
- * change, periodic check or manual retry. For each queued artist, nothing happens if Lidarr already
- * has them; otherwise they are looked up on MusicBrainz and added (monitored, searching for albums).
+ * change, periodic check or manual retry. For each queued song, its artist is looked up on
+ * MusicBrainz and added (monitored, searching for albums) unless Lidarr already has them; then the
+ * album in Lidarr with the song is monitored and searched for ([LidarrSongFinder]; each album at
+ * most once every [ALBUM_SEARCH_MS]), in the background, as Lidarr may still be fetching a new
+ * artist's albums.
  */
 class LidarrService(
     private val client: LidarrClient,
@@ -56,6 +61,7 @@ class LidarrService(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Artists added for you, watched until Lidarr has their music (null: not watched). */
     private val added: LidarrAddedDao? = null,
+    private val songs: LidarrSongFinder = LidarrSongFinder(client),
 ) {
     /** Artists added for you whose music Lidarr hasn't downloaded yet. */
     val waitingForDownloads: Flow<List<LidarrAddedEntity>> = added?.observeAll() ?: kotlinx.coroutines.flow.flowOf(emptyList())
@@ -72,8 +78,17 @@ class LidarrService(
 
     private val mutex = Mutex()
 
-    /** Normalized artist names already dealt with this session, so each is only queued once. */
+    /** Songs ([LidarrAlbumMatcher.songKey]) already dealt with this session, so each is only queued once. */
     private val handled = mutableSetOf<String>()
+
+    /** Normalized names of artists Lidarr couldn't find this session: their other songs aren't asked about. */
+    private val unfound = mutableSetOf<String>()
+
+    /** When Lidarr was last asked to search for each album (by its id). */
+    private val albumSearchedAt = mutableMapOf<Int, Long>()
+
+    /** When each artist was added for you this session (by their Lidarr id). */
+    private val addedAt = mutableMapOf<Int, Long>()
     private var cachedArtists: List<LidarrArtist>? = null
     private var cachedAt = 0L
 
@@ -83,14 +98,21 @@ class LidarrService(
         scope.launch { request(track) }
     }
 
-    /** Queues the artist of [track], then tries to reach Lidarr. */
+    /** Queues [track] (its artist, then its album), then tries to reach Lidarr. */
     suspend fun request(track: Track) {
         val settings = config()
         if (!settings.isConfigured || !settings.autoAddArtists) return
         val name = TrackMatcher.cleanArtist(track.artist).ifBlank { return }
-        val key = TrackMatcher.normalize(name)
-        if (key.isEmpty() || synchronized(handled) { key in handled }) return
-        queue.enqueue(LidarrRequestEntity(artistKey = key, artistName = name, trackTitle = track.title, requestedAt = clock()))
+        val artistKey = TrackMatcher.normalize(name)
+        if (artistKey.isEmpty()) return
+        val key = LidarrAlbumMatcher.songKey(name, track.title)
+        if (synchronized(handled) { key in handled || artistKey in unfound }) return
+        queue.enqueue(
+            LidarrRequestEntity(
+                artistKey = key, artistName = name, trackTitle = track.title.ifBlank { null }, trackAlbum = track.album,
+                requestedAt = clock(),
+            ),
+        )
         // Lidarr was just found unreachable (away from home, say): leave it queued rather than
         // trying again for every song. A network change or the queue worker sends it later.
         val reachability = _reachability.value
@@ -127,17 +149,35 @@ class LidarrService(
         var completed = 0
         for (request in requests) {
             try {
-                when (val outcome = ensureArtist(settings, request.artistName)) {
+                val outcome = ensureArtist(settings, request.artistName)
+                when (outcome) {
                     is Outcome.Added -> {
-                        _events.tryEmit(LidarrEvent.ArtistAdded(outcome.name))
-                        if (outcome.id > 0) added?.upsert(LidarrAddedEntity(outcome.id, outcome.name, clock()))
+                        _events.tryEmit(LidarrEvent.ArtistAdded(outcome.artist.artistName))
+                        if (outcome.artist.id > 0) added?.upsert(LidarrAddedEntity(outcome.artist.id, outcome.artist.artistName, clock()))
                     }
-                    Outcome.AlreadyPresent -> Unit
-                    Outcome.NotFound -> _events.tryEmit(LidarrEvent.ArtistNotFound(request.artistName))
+                    is Outcome.AlreadyPresent -> Unit
+                    Outcome.NotFound -> {
+                        _events.tryEmit(LidarrEvent.ArtistNotFound(request.artistName))
+                        synchronized(handled) { unfound += TrackMatcher.normalize(request.artistName) }
+                    }
                 }
                 queue.delete(request.artistKey)
                 synchronized(handled) { handled += request.artistKey }
                 completed++
+                val title = request.trackTitle
+                when {
+                    title == null -> Unit
+                    outcome is Outcome.Added -> {
+                        synchronized(albumSearchedAt) { addedAt[outcome.artist.id] = clock() }
+                        getSongInBackground(settings, outcome.artist, justAdded = true, title, request.trackAlbum)
+                    }
+                    outcome is Outcome.AlreadyPresent -> {
+                        // Lidarr may still be fetching the albums of an artist added a moment ago.
+                        val recent = synchronized(albumSearchedAt) { addedAt[outcome.artist.id] }?.let { clock() - it < RECENTLY_ADDED_MS } == true
+                        getSongInBackground(settings, outcome.artist, justAdded = recent, title, request.trackAlbum)
+                    }
+                    else -> Unit
+                }
             } catch (e: IOException) {
                 val message = e.message ?: e.javaClass.simpleName
                 queue.recordFailure(request.artistKey, message, clock())
@@ -164,9 +204,42 @@ class LidarrService(
     }
 
     private sealed interface Outcome {
-        data class Added(val name: String, val id: Int) : Outcome
-        data object AlreadyPresent : Outcome
+        data class Added(val artist: LidarrArtist) : Outcome
+        data class AlreadyPresent(val artist: LidarrArtist) : Outcome
         data object NotFound : Outcome
+    }
+
+    /**
+     * Finds the album in Lidarr with the song (waiting a while for a new artist's albums), then
+     * monitors and searches for it, unless Lidarr has the song or searched for the album lately.
+     */
+    private fun getSongInBackground(settings: LidarrConfig, artist: LidarrArtist, justAdded: Boolean, title: String, album: String?) {
+        if (artist.id <= 0) return
+        scope.launch {
+            try {
+                val match = songs.find(settings, artist.id, title, album, justAdded)
+                if (match == null) {
+                    Log.i(TAG, "Lidarr has no album by ${artist.artistName} with “$title”")
+                    return@launch
+                }
+                if (match.alreadyHave) return@launch
+                val now = clock()
+                val claimed = synchronized(albumSearchedAt) {
+                    val last = albumSearchedAt[match.album.id]
+                    (last == null || now - last >= ALBUM_SEARCH_MS).also { if (it) albumSearchedAt[match.album.id] = now }
+                }
+                if (!claimed) return@launch
+                try {
+                    songs.get(settings, match.album)
+                } catch (e: IOException) {
+                    synchronized(albumSearchedAt) { albumSearchedAt.remove(match.album.id) }
+                    throw e
+                }
+                _events.tryEmit(LidarrEvent.SearchingForAlbum(artist.artistName, match.album.title, title))
+            } catch (e: IOException) {
+                Log.w(TAG, "Couldn't get “$title” from Lidarr", e)
+            }
+        }
     }
 
     private suspend fun ensureArtist(settings: LidarrConfig, creditedArtist: String): Outcome {
@@ -175,7 +248,8 @@ class LidarrService(
             .distinctBy(TrackMatcher::normalize)
 
         val existing = libraryArtists(settings)
-        if (candidates.any { name -> existing.any { sameName(it.artistName, name) } }) return Outcome.AlreadyPresent
+        candidates.firstNotNullOfOrNull { name -> existing.firstOrNull { sameName(it.artistName, name) } }
+            ?.let { return Outcome.AlreadyPresent(it) }
 
         val match = candidates.firstNotNullOfOrNull { name ->
             client.lookup(settings, name).firstOrNull { result ->
@@ -185,7 +259,7 @@ class LidarrService(
 
         val added = addWithDefaults(settings, match)
         cachedArtists = existing + added
-        return Outcome.Added(added.artistName, added.id)
+        return Outcome.Added(added)
     }
 
     /**
@@ -261,5 +335,11 @@ class LidarrService(
 
         /** After finding Lidarr unreachable, new requests just wait in the queue this long. */
         const val RETRY_UNREACHABLE_MS = 5 * 60 * 1000L
+
+        /** Each album is searched for at most once in this long. */
+        const val ALBUM_SEARCH_MS = 12L * 3600 * 1000
+
+        /** An artist added this recently may still be getting their albums from Lidarr. */
+        const val RECENTLY_ADDED_MS = 10L * 60 * 1000
     }
 }
