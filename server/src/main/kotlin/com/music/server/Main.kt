@@ -35,6 +35,7 @@ private fun serve(config: ServerConfig) {
     services.listen.start()
     // Every library song, kept in memory: finding a song's library copy is instant.
     services.libraryIndex.start()
+    services.preloader.start()
     // Sonos speakers and Music Assistant players join people's devices.
     services.speakers.start()
     log.info("SuperAwesomeMagicalMusic server {} listening on {}:{}, data in {}", Services.version, config.host, config.port, config.dataDir)

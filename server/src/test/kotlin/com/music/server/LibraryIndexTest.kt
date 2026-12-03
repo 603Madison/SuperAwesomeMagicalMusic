@@ -18,9 +18,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** The libraries' songs in memory: a song's library copy is found without searching the library. */
+/** The libraries' songs, indexed: a song's library copy is found without searching the library. */
 class LibraryIndexTest {
-    private val titles = listOf("Neon Tidepool", "Paper Lanterns", "Fool's Gold", "Coastline Radio", "Glasshouse Summer")
+    private val titles = mutableListOf("Neon Tidepool", "Paper Lanterns", "Fool's Gold", "Coastline Radio", "Glasshouse Summer")
+
+    /** Songs from here on were added to the library lately (what Jellyfin lists as changed since a time). */
+    @Volatile private var newFrom = Int.MAX_VALUE
     private val asked = CopyOnWriteArrayList<String>()
 
     private fun item(i: Int) = """{"Id":"s$i","Name":"${titles[i]}","Artists":["Velvet Satellites"],"Album":"Low Orbit","RunTimeTicks":2000000000,
@@ -41,6 +44,10 @@ class LibraryIndexTest {
                         val term = java.net.URLDecoder.decode(Regex("searchTerm=([^&]+)").find(path)!!.groupValues[1], "UTF-8").lowercase()
                         val found = titles.indices.filter { term in titles[it].lowercase() }
                         MockResponse().setBody("""{"Items":[${found.joinToString(",") { item(it) }}],"TotalRecordCount":${found.size}}""")
+                    }
+                    path.startsWith("/Items") && "minDateLastSaved=" in path -> {
+                        val fresh = titles.indices.filter { it >= newFrom }
+                        MockResponse().setBody("""{"Items":[${fresh.joinToString(",") { item(it) }}],"TotalRecordCount":${fresh.size}}""")
                     }
                     path.startsWith("/Items") -> {
                         val start = Regex("startIndex=(\\d+)").find(path)?.groupValues?.get(1)?.toInt() ?: 0
@@ -103,12 +110,21 @@ class LibraryIndexTest {
 
             // After a restart, the index kept on disk is ready at once: nothing is read from the library.
             asked.clear()
-            val restarted = LibraryIndex(services.sources, services.registry, services.scope, dir = java.io.File(services.config.dataDir, "library-index"))
-            assertEquals(LibraryIndex.Answer.Unknown, restarted.lookUp(library, fromYouTube("Paper Lanterns")))
-            restarted.load()
+            val restarted = LibraryIndex(
+                services.sources, services.registry, services.scope,
+                db = com.music.server.db.Database.file(java.io.File(services.config.dataDir, "library-index.db").path),
+            )
             assertEquals(mapOf(library.id to titles.size), restarted.sizes())
             assertEquals("s1", (restarted.lookUp(library, fromYouTube("Paper Lanterns")) as LibraryIndex.Answer.Found).track.sourceId)
             assertTrue(asked.toString(), asked.isEmpty())
+
+            // A song added to the library: the next look asks only for what's new, not the whole library.
+            titles += "Moth Light"
+            newFrom = titles.lastIndex
+            asked.clear()
+            services.libraryIndex.refreshAll()
+            assertTrue(asked.toString(), asked.all { "minDateLastSaved=" in it })
+            assertEquals("s5", (services.libraryIndex.lookUp(library, fromYouTube("Moth Light")) as LibraryIndex.Answer.Found).track.sourceId)
 
             // A changed library isn't trusted to its old index until it's been gone through again.
             kotlinx.coroutines.delay(5) // A later time than it was indexed at.

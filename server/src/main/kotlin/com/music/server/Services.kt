@@ -103,7 +103,14 @@ class Services(
     val registry = SourceRegistry(http, sources) { owner -> config.localSources || kotlinx.coroutines.runBlocking { users.byId(owner) }?.isAdmin == true }
     val lidarr = LidarrRequests(db, sources, registry, http, scope, clock)
     /** Every library song in memory, so finding a song's library copy doesn't wait on a search. */
-    val libraryIndex = com.music.server.music.LibraryIndex(sources, registry, scope, clock, java.io.File(config.dataDir, "library-index"))
+    val libraryIndex = com.music.server.music.LibraryIndex(
+        sources, registry, scope, clock,
+        // Kept in a database of its own: it can always be made again, and it's big for a big library.
+        com.music.server.db.Database.file(java.io.File(config.dataDir, "library-index.db").path).also {
+            // 1.36.10 kept it as files here instead.
+            java.io.File(config.dataDir, "library-index").deleteRecursively()
+        },
+    )
     val catalog = Catalog(sources, registry, lidarr, clock, libraryIndex)
     val streamer = Streamer(http, config.ffmpeg, config.maxTranscodes, selfUrl)
     val playlists = PlaylistStore(db, clock)
@@ -115,6 +122,11 @@ class Services(
     val live = LiveProxy(http, box, clock)
     val liveFavorites = LiveFavorites(db, clock)
     val connect = com.music.server.connect.ConnectHub(clock)
+
+    /** Finds the songs coming next in everyone's queues ahead of time (see [Preloader]). */
+    val preloader = com.music.server.music.Preloader(
+        catalog, users, scope, config.preloadWorkers ?: com.music.server.music.Preloader.defaultWorkers(), clock,
+    ).also { preloader -> connect.onState = preloader::upcoming }
     val songArt = SongArt(sources, registry, scope, clock)
     /** Local FM and HD Radio from tuners on the network, alongside internet radio. */
     val tunerRadio = com.music.server.tuner.TunerRadio(this)

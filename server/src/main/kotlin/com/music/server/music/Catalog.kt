@@ -55,9 +55,43 @@ class Catalog(
     /** Songs a library was searched for lately and didn't have, by library and song: when. */
     private val misses = ConcurrentHashMap<String, Long>()
 
-    suspend fun resolve(user: User, wanted: Track, via: String?, quality: StreamQuality, thorough: Boolean): Resolution = coroutineScope {
+    /** Songs found ahead of being played ([prepare]), by person, song and quality: when, and where. */
+    private val prepared = ConcurrentHashMap<String, Pair<Long, Resolution>>()
+
+    /**
+     * Finds [wanted] for [user] before it's asked for (it's coming up in their queue), comparing
+     * every service, so that when it's played, [resolve] answers at once. Doesn't ask Lidarr for
+     * it: that's for songs actually played.
+     */
+    suspend fun prepare(user: User, wanted: Track, via: String?, quality: StreamQuality) {
+        val key = preparedKey(user, wanted, via, quality)
+        // Found lately: kept as it is (looked for again once it's half way to being let go of).
+        prepared[key]?.let { (at, _) -> if (clock() - at < PREPARED_MS / 2) return }
+        val found = resolve(user, wanted, via, quality, thorough = true, requestMissing = false)
+        val now = clock()
+        if (prepared.size > 20_000) prepared.entries.removeIf { now - it.value.first >= PREPARED_MS }
+        prepared[key] = now to found
+    }
+
+    private fun preparedKey(user: User, wanted: Track, via: String?, quality: StreamQuality) =
+        "${user.id}|${wanted.key}|$via|${quality.toStored()}"
+
+    suspend fun resolve(
+        user: User,
+        wanted: Track,
+        via: String?,
+        quality: StreamQuality,
+        thorough: Boolean,
+        requestMissing: Boolean = true,
+    ): Resolution = coroutineScope {
         // Songs heard on SiriusXM are found in the person's sources like any other; live streams aren't.
         if (wanted.isLive) throw ApiError.badRequest("Live radio doesn't play through this")
+        // Found ahead of time (it was next in the queue): used once, so asking again looks afresh.
+        prepared.remove(preparedKey(user, wanted, via, quality))?.let { (at, found) ->
+            if (clock() - at < PREPARED_MS && store.activeFor(user).any { it.id == found.source.id && it.updatedAt == found.source.updatedAt }) {
+                return@coroutineScope found
+            }
+        }
         val sources = store.activeFor(user)
         val errors = mutableListOf<String>()
         val started = clock()
@@ -110,7 +144,7 @@ class Catalog(
             }
         }
         // 2. Lidarr.
-        if (missingFromLibraries) lidarr.request(user, wanted)
+        if (missingFromLibraries && requestMissing) lidarr.request(user, wanted)
 
         // 3. Streaming services: the song's own first.
         val candidates = ahead?.await() ?: onServices(sources, wanted, via, quality, thorough, errors, took)
@@ -184,6 +218,7 @@ class Catalog(
         val now = clock()
         if (!fresh) streams[key]?.let { (at, stream) -> if (now - at < STREAM_CACHE_MS) return stream }
         val music = registry.music(source) ?: throw ApiError.badRequest("${source.name} doesn't play songs")
+        if (fresh) music.forget(sourceId)
         val stream = try {
             music.stream(sourceId, quality)
         } catch (e: SourceUnavailableException) {
@@ -199,6 +234,9 @@ class Catalog(
 
         /** Streaming services' addresses last a few hours; this is well inside that. */
         const val STREAM_CACHE_MS = 15L * 60 * 1000
+
+        /** A song found ahead of time is kept this long for when it's played (well inside [STREAM_CACHE_MS]). */
+        const val PREPARED_MS = 10L * 60 * 1000
 
         /** How long a song a library didn't have isn't looked for there again (it may be added). */
         const val MISS_MS = 6L * 60 * 60 * 1000

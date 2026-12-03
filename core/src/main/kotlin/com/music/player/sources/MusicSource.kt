@@ -33,6 +33,9 @@ interface MusicSource {
 
     suspend fun stream(sourceId: String, quality: StreamQuality): SourceStream
 
+    /** Forgets what's kept about [sourceId]'s stream (its address stopped working): the next [stream] asks afresh. */
+    fun forget(sourceId: String) {}
+
     /** Looks for [track] (which may come from another source) in this source's catalog. */
     suspend fun findMatch(track: Track): Track? {
         if (track.source == type) return track
@@ -55,6 +58,12 @@ interface MusicLibrary : MusicSource {
 
     /** A page of every song in the library, from [cursor] (null for the first page). */
     suspend fun songs(cursor: String?): LibraryPage
+
+    /**
+     * A page of the songs added or changed since [sinceMs], from [cursor]; null when this library
+     * can't say (then only going through it all, with [songs], finds what's new).
+     */
+    suspend fun songsChangedSince(sinceMs: Long, cursor: String?): LibraryPage? = null
 }
 
 /** Some of a library's songs, and where the next page starts (null after the last). */

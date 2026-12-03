@@ -304,6 +304,23 @@ class JellyfinSource(
         return LibraryPage(page, next.toString().takeIf { page.isNotEmpty() && next < total })
     }
 
+    /** Jellyfin notes when each item was last saved (added, or its tags changed): those since [sinceMs]. */
+    override suspend fun songsChangedSince(sinceMs: Long, cursor: String?): LibraryPage {
+        val (config, deviceId) = requireConfig()
+        val start = cursor?.toIntOrNull() ?: 0
+        val url = itemsUrl(config)
+            .addQueryParameter("minDateLastSaved", java.time.Instant.ofEpochMilli(sinceMs).toString())
+            .addQueryParameter("sortBy", "DateCreated,SortName")
+            .addQueryParameter("startIndex", start.toString())
+            .addQueryParameter("limit", LIBRARY_PAGE.toString())
+            .build()
+        val request = Request.Builder().url(url).header("Authorization", authorization(deviceId, config.accessToken)).build()
+        val page = AppJson.decodeFromString<JfItemsResult>(http.fetchString(request))
+        val next = start + page.items.size
+        val total = page.total ?: next
+        return LibraryPage(page.items.map { it.toTrack(config.serverUrl) }, next.toString().takeIf { page.items.isNotEmpty() && next < total })
+    }
+
     /**
      * Songs, as Jellyfin lists them. [mediaSources]: also each file's formats and streams, which
      * only playing needs. Jellyfin works them out item by item, so asking for them on a search, an

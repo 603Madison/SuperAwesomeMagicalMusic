@@ -102,13 +102,31 @@ class YouTubeMusicSource(
         audioOf(sourceId).sortedByDescending { it.kbps() }.map { it.toSourceStream(withinCap = true) }
     }
 
+    /**
+     * The copies YouTube offers of [sourceId]. Finding them is most of the time a song takes to
+     * start (about a second), and they're the same whatever quality is wanted, so they're kept
+     * for a while: a song looked up ahead (or played again, or on another device) starts at once.
+     * YouTube's addresses last some hours; these are kept well inside that.
+     */
     private fun audioOf(sourceId: String): List<AudioStream> {
+        val now = System.currentTimeMillis()
+        audioCache[sourceId]?.let { (at, streams) -> if (now - at < AUDIO_CACHE_MS) return streams }
         ensureInitialized()
         val info = StreamInfo.getInfo(service, watchUrl(sourceId))
-        return info.audioStreams.filter {
+        val streams = info.audioStreams.filter {
             it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.kbps() > 0
         }
+        if (audioCache.size > AUDIO_CACHE_MAX) audioCache.entries.removeIf { now - it.value.first >= AUDIO_CACHE_MS }
+        if (audioCache.size > AUDIO_CACHE_MAX) audioCache.clear()
+        audioCache[sourceId] = now to streams
+        return streams
     }
+
+    override fun forget(sourceId: String) {
+        audioCache.remove(sourceId)
+    }
+
+    private val audioCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<AudioStream>>>()
 
     private fun AudioStream.toSourceStream(withinCap: Boolean): SourceStream = SourceStream(
         url = content,
@@ -215,5 +233,9 @@ class YouTubeMusicSource(
         fun videoId(url: String): String? = VIDEO_ID.find(url)?.groupValues?.get(1)
 
         fun watchUrl(videoId: String) = "https://www.youtube.com/watch?v=$videoId"
+
+        /** How long the copies found of a song are kept (YouTube's addresses last some hours). */
+        private const val AUDIO_CACHE_MS = 30L * 60 * 1000
+        private const val AUDIO_CACHE_MAX = 5_000
     }
 }

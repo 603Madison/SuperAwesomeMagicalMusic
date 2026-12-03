@@ -96,6 +96,9 @@ class ConnectHub(private val clock: () -> Long = System::currentTimeMillis) {
 
     private val people = ConcurrentHashMap<String, MutableMap<String, Device>>()
 
+    /** Told every device's report as it came (its whole queue), e.g. to look up what's coming next. */
+    @Volatile var onState: ((userId: String, state: PlayState) -> Unit)? = null
+
     suspend fun join(
         userId: String,
         id: String,
@@ -136,6 +139,7 @@ class ConnectHub(private val clock: () -> Long = System::currentTimeMillis) {
     suspend fun report(device: Device, state: PlayState) {
         val now = clock()
         val wasPlaying = device.state?.playing == true
+        if (!device.server) onState?.invoke(device.userId, state)
         device.state = state.copy(queue = state.queue.take(MAX_QUEUE))
         device.reportedAt = now
         if (state.playing) {
