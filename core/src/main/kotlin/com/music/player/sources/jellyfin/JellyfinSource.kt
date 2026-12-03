@@ -216,7 +216,7 @@ class JellyfinSource(
 
     override suspend fun stream(sourceId: String, quality: StreamQuality): SourceStream {
         val (config, deviceId) = requireConfig()
-        val url = itemsUrl(config).addQueryParameter("ids", sourceId).build()
+        val url = itemsUrl(config, mediaSources = true).addQueryParameter("ids", sourceId).build()
         val item = fetchItems(url, config, deviceId).firstOrNull()
             ?: throw SourceUnavailableException("Song is no longer in the Jellyfin library")
         val mediaSource = item.mediaSources.firstOrNull()
@@ -304,12 +304,17 @@ class JellyfinSource(
         return LibraryPage(page, next.toString().takeIf { page.isNotEmpty() && next < total })
     }
 
-    private fun itemsUrl(config: JellyfinConfig): HttpUrl.Builder =
+    /**
+     * Songs, as Jellyfin lists them. [mediaSources]: also each file's formats and streams, which
+     * only playing needs. Jellyfin works them out item by item, so asking for them on a search, an
+     * album or a look-up (up to a thousand songs) made those take seconds instead of a moment.
+     */
+    private fun itemsUrl(config: JellyfinConfig, mediaSources: Boolean = false): HttpUrl.Builder =
         "${config.serverUrl}/Items".toHttpUrl().newBuilder()
             .addQueryParameter("userId", config.userId)
             .addQueryParameter("includeItemTypes", "Audio")
             .addQueryParameter("recursive", "true")
-            .addQueryParameter("fields", "MediaSources")
+            .apply { if (mediaSources) addQueryParameter("fields", "MediaSources") }
             .addQueryParameter("enableImageTypes", "Primary")
 
     private suspend fun fetchItems(url: HttpUrl, config: JellyfinConfig, deviceId: String): List<JfItem> {

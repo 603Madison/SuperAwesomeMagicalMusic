@@ -50,28 +50,53 @@ class Catalog(
 ) {
     private val streams = ConcurrentHashMap<String, Pair<Long, SourceStream>>()
 
-    suspend fun resolve(user: User, wanted: Track, via: String?, quality: StreamQuality, thorough: Boolean): Resolution {
+    /** Songs a library was searched for lately and didn't have, by library and song: when. */
+    private val misses = ConcurrentHashMap<String, Long>()
+
+    suspend fun resolve(user: User, wanted: Track, via: String?, quality: StreamQuality, thorough: Boolean): Resolution = coroutineScope {
         // Songs heard on SiriusXM are found in the person's sources like any other; live streams aren't.
         if (wanted.isLive) throw ApiError.badRequest("Live radio doesn't play through this")
         val sources = store.activeFor(user)
         val errors = mutableListOf<String>()
+        val started = clock()
+        val took = java.util.Collections.synchronizedList(mutableListOf<String>())
+        fun since(at: Long) = "${(clock() - at) / 100 / 10.0} s"
+
+        val libraries = sources.filter { it.kind.isLibrary }.sortedByDescending { it.id == via }
+        // 3, ahead of time: a streaming service's song that isn't in a library will be played from
+        // a service, so that's looked for while the libraries are searched, not after. (The
+        // library's copy still wins when there is one: this one's then just dropped.)
+        val fromLibrary = libraries.any { it.id == via && wanted.source == registry.music(it)?.type }
+        val ahead = if (!thorough && !fromLibrary && libraries.isNotEmpty()) async { onServices(sources, wanted, via, quality, false, errors, took) } else null
 
         // 1. Libraries, the one the song came from first.
         var missingFromLibraries = true
-        for (library in sources.filter { it.kind.isLibrary }.sortedByDescending { it.id == via }) {
+        for (library in libraries) {
             val music = registry.music(library) as? MusicLibrary ?: continue
+            val missKey = "${library.id}|${library.updatedAt}|${wanted.key}"
+            // Looked for lately and not there: not searched for again (a library search can be slow).
+            if (misses[missKey]?.let { clock() - it < MISS_MS } == true) continue
+            val at = clock()
             try {
                 val copy = when {
                     wanted.source == music.type && via == library.id -> wanted
                     else -> music.lookUp(wanted)
                 }
-                if (copy != null) return Resolution(library, copy, streamOf(library, copy.sourceId, quality))
+                if (copy != null) {
+                    ahead?.cancel()
+                    took += "${library.name} ${since(at)} (found)"
+                    return@coroutineScope Resolution(library, copy, streamOf(library, copy.sourceId, quality)).also { logSlow(wanted, started, took) }
+                }
+                took += "${library.name} ${since(at)} (not there)"
+                if (misses.size > 10_000) misses.clear()
+                misses[missKey] = clock()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // The library couldn't be asked, so the song isn't known to be missing.
                 missingFromLibraries = false
-                errors += "${library.name}: ${e.message ?: e.javaClass.simpleName}"
+                took += "${library.name} ${since(at)} (failed)"
+                synchronized(errors) { errors += "${library.name}: ${e.message ?: e.javaClass.simpleName}" }
                 CoreLog.w(TAG, "${library.name} failed for ${wanted.key}", e)
             }
         }
@@ -79,26 +104,55 @@ class Catalog(
         if (missingFromLibraries) lidarr.request(user, wanted)
 
         // 3. Streaming services: the song's own first.
+        val candidates = ahead?.await() ?: onServices(sources, wanted, via, quality, thorough, errors, took)
+        logSlow(wanted, started, took)
+        // 4. Best within the cap, else anything.
+        candidates.filter { it.stream.withinCap }.maxByOrNull { it.stream.kbps ?: 0 }?.let { return@coroutineScope it }
+        candidates.firstOrNull()?.let { return@coroutineScope it }
+        throw ApiError.upstream(
+            if (errors.isEmpty()) "\"${wanted.title}\" isn't available from any of your sources"
+            else "Couldn't play \"${wanted.title}\": ${errors.joinToString("; ")}",
+        )
+    }
+
+    /**
+     * The copies the streaming services have: with [thorough], every service asked at once;
+     * without, the song's own service first and the next only if that had nothing within the cap.
+     */
+    private suspend fun onServices(
+        sources: List<StoredSource>,
+        wanted: Track,
+        via: String?,
+        quality: StreamQuality,
+        thorough: Boolean,
+        errors: MutableList<String>,
+        took: MutableList<String>,
+    ): List<Resolution> {
         val services = sources.filter { it.kind.isOnDemand && !it.kind.isLibrary }
             .sortedWith(compareByDescending<StoredSource> { it.id == via }.thenByDescending { it.kind.type == wanted.source })
-        val candidates: List<Resolution> = if (thorough) {
-            coroutineScope { services.map { async { attempt(it, wanted, quality, errors) } }.awaitAll().filterNotNull() }
+        suspend fun timed(service: StoredSource): Resolution? {
+            val at = clock()
+            return attempt(service, wanted, quality, errors).also {
+                took += "${service.name} ${(clock() - at) / 100 / 10.0} s (${if (it == null) "nothing" else "found"})"
+            }
+        }
+        return if (thorough) {
+            coroutineScope { services.map { async { timed(it) } }.awaitAll().filterNotNull() }
         } else {
             buildList {
                 for (service in services) {
-                    val found = attempt(service, wanted, quality, errors) ?: continue
+                    val found = timed(service) ?: continue
                     add(found)
                     if (found.stream.withinCap) break
                 }
             }
         }
-        // 4. Best within the cap, else anything.
-        candidates.filter { it.stream.withinCap }.maxByOrNull { it.stream.kbps ?: 0 }?.let { return it }
-        candidates.firstOrNull()?.let { return it }
-        throw ApiError.upstream(
-            if (errors.isEmpty()) "\"${wanted.title}\" isn't available from any of your sources"
-            else "Couldn't play \"${wanted.title}\": ${errors.joinToString("; ")}",
-        )
+    }
+
+    /** Says where the time went when finding a song was slow, so a slow source shows in the log. */
+    private fun logSlow(wanted: Track, started: Long, took: List<String>) {
+        val ms = clock() - started
+        if (ms >= SLOW_MS) CoreLog.i(TAG, "Finding \"${wanted.title}\" took ${ms / 100 / 10.0} s: ${synchronized(took) { took.joinToString(", ") }}")
     }
 
     private suspend fun attempt(source: StoredSource, wanted: Track, quality: StreamQuality, errors: MutableList<String>): Resolution? = try {
@@ -136,5 +190,11 @@ class Catalog(
 
         /** Streaming services' addresses last a few hours; this is well inside that. */
         const val STREAM_CACHE_MS = 15L * 60 * 1000
+
+        /** How long a song a library didn't have isn't looked for there again (it may be added). */
+        const val MISS_MS = 6L * 60 * 60 * 1000
+
+        /** Finding a song taking longer than this is logged, with where the time went. */
+        const val SLOW_MS = 3_000L
     }
 }
