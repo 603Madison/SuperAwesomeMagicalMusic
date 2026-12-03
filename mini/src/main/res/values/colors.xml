@@ -9,5 +9,4 @@
     <color name="on_focus">#FF121016</color>
     <color name="accent">#FF4FC3A1</color>
     <!-- Teal, to tell it apart from the other apps on the home screen. -->
-    <color name="launcher_background">#FF17806A</color>
 </resources>

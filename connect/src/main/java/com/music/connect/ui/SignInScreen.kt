@@ -1,7 +1,6 @@
 package com.music.connect.ui
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -100,9 +99,11 @@ fun SignInScreen(finishing: Boolean, error: String?, orchestratorOffer: Orchestr
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
-        // The launcher icon is adaptive (painterResource can't draw those): its parts, drawn here.
-        Box(Modifier.size(80.dp).clip(RoundedCornerShape(20.dp)).background(colorResource(R.color.launcher_background))) {
-            Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize())
+        // The launcher icon is adaptive (painterResource can't draw those): its layers, drawn here,
+        // the tile (the middle 72 of their 108 dp) filling the rounded square.
+        Box(Modifier.size(80.dp).clip(RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+            Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.requiredSize(120.dp))
+            Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(120.dp))
         }
         Text(config?.second?.serverName ?: "SuperAwesomeMagicalMusic", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(

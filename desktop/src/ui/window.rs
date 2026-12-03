@@ -583,6 +583,8 @@ pub fn about(ctx: &Rc<Ctx>) {
         .comments("Your SuperAwesomeMagicalMusic server on the Linux desktop: your library, SiriusXM and radio.")
         .website("https://github.com/603Madison/SuperAwesomeMagicalMusic")
         .license_type(gtk::License::Gpl30Only)
+        // As the family's apps say it (SuperAwesomeMagicalHealth's About).
+        .copyright("Built with \u{2665}\u{FE0E} in New\u{a0}Hampshire, USA")
         .build();
     about.present(Some(&ctx.window));
 }

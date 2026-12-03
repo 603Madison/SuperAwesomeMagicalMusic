@@ -53,6 +53,8 @@ export function Settings() {
         <h2>Lidarr</h2>
         <LidarrRequests />
       </section>
+
+      <About />
     </div>
   );
 }
@@ -250,5 +252,20 @@ function LidarrRequests() {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The app's name, the server's version, and where it's made (as the family's apps say it). */
+function About() {
+  const version = useSession((s) => s.config?.version);
+  return (
+    <section className="settings-about" aria-label="About">
+      <img src="/icon.png" alt="" width={56} height={56} />
+      <p className="settings-about-name">SuperAwesomeMagicalMusic</p>
+      {version && <p className="settings-about-version">Version {version}</p>}
+      <p className="settings-about-built">
+        Built with <span className="settings-about-love" role="img" aria-label="love">{"\u2665\uFE0E"}</span> in New{"\u00a0"}Hampshire, USA
+      </p>
+    </section>
   );
 }

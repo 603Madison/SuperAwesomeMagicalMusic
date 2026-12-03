@@ -2,5 +2,4 @@
 <resources>
     <color name="background">#FF121016</color>
     <!-- Rose, to tell it apart from Standalone's violet on the home screen. -->
-    <color name="launcher_background">#FFB0306A</color>
 </resources>

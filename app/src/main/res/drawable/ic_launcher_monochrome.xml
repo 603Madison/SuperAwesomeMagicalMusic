@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by branding/notes/make.py: change it there. The themed icon's layer (Android 13+). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="20.1938"
+        android:translateY="23.0906"
+        android:scaleX="0.126562"
+        android:scaleY="0.126562">
+        <path android:fillColor="#FF000000" android:pathData="M229.78 336.27A58 44 -22 1 1 122.22 379.73A58 44 -22 1 1 229.78 336.27ZM387.78 304.27A58 44 -22 1 1 280.22 347.73A58 44 -22 1 1 387.78 304.27ZM196 352V176Q196 160 212 156L370 120Q392 116 392 138V320L356 320V190L232 218V352Z" />
+    </group>
+    <group
+        android:translateX="18"
+        android:translateY="18"
+        android:scaleX="0.140625"
+        android:scaleY="0.140625">
+        <path android:fillColor="#FF000000" android:pathData="M396 82Q403.04 106.96 428 114Q403.04 121.04 396 146Q388.96 121.04 364 114Q388.96 106.96 396 82Z" />
+    </group>
+</vector>

@@ -47,6 +47,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextAlign
+import com.music.player.ui.BuiltWith
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -388,6 +390,7 @@ private fun AboutSection(viewModel: SettingsViewModel) {
     val scope = rememberCoroutineScope()
     Section("About") {
         Text("Version ${viewModel.version}")
+        BuiltWith(textAlign = TextAlign.Start)
         Hint(
             "The app log records what Android Auto asks the app for and how it answers, and playback " +
                 "errors. If something misbehaves (e.g. in the car), copy it and send it along.",

@@ -366,6 +366,7 @@ class SettingsScreen : ListScreen() {
                 )
             },
             Row.Note("SuperAwesomeMagicalMusic Mini ${BuildConfig.VERSION_NAME}"),
+            Row.Note("Built with \u2665\uFE0E in New\u00a0Hampshire, USA"),
         )
     }
 

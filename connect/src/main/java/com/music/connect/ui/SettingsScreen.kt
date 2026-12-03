@@ -151,6 +151,7 @@ fun SettingsScreen() {
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
         )
+        BuiltWith(Modifier.fillMaxWidth())
       }
     }
 
