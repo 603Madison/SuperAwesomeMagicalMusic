@@ -47,6 +47,8 @@ class Catalog(
     private val registry: SourceRegistry,
     private val lidarr: LidarrRequests,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Every library's songs, so a song's library copy is found without searching (see [LibraryIndex]). */
+    private val index: LibraryIndex? = null,
 ) {
     private val streams = ConcurrentHashMap<String, Pair<Long, SourceStream>>()
 
@@ -67,27 +69,34 @@ class Catalog(
         // a service, so that's looked for while the libraries are searched, not after. (The
         // library's copy still wins when there is one: this one's then just dropped.)
         val fromLibrary = libraries.any { it.id == via && wanted.source == registry.music(it)?.type }
-        val ahead = if (!thorough && !fromLibrary && libraries.isNotEmpty()) async { onServices(sources, wanted, via, quality, false, errors, took) } else null
+        // (Not when a library's index already has it: that copy plays.)
+        val indexed = libraries.any { index?.lookUp(it, wanted) is LibraryIndex.Answer.Found }
+        val ahead = if (!thorough && !fromLibrary && !indexed && libraries.isNotEmpty()) async { onServices(sources, wanted, via, quality, false, errors, took) } else null
 
         // 1. Libraries, the one the song came from first.
         var missingFromLibraries = true
         for (library in libraries) {
             val music = registry.music(library) as? MusicLibrary ?: continue
+            val own = wanted.source == music.type && via == library.id
+            val known = if (own) null else index?.lookUp(library, wanted) ?: LibraryIndex.Answer.Unknown
             val missKey = "${library.id}|${library.updatedAt}|${wanted.key}"
-            // Looked for lately and not there: not searched for again (a library search can be slow).
-            if (misses[missKey]?.let { clock() - it < MISS_MS } == true) continue
+            // No index for it yet, and searched for lately and not there: not searched again (a
+            // library search can be slow). With an index, the index answers instead.
+            if (known == LibraryIndex.Answer.Unknown && misses[missKey]?.let { clock() - it < MISS_MS } == true) continue
             val at = clock()
             try {
-                val copy = when {
-                    wanted.source == music.type && via == library.id -> wanted
-                    else -> music.lookUp(wanted)
+                val copy = when (known) {
+                    null -> wanted
+                    is LibraryIndex.Answer.Found -> known.track
+                    LibraryIndex.Answer.Missing -> null
+                    LibraryIndex.Answer.Unknown -> music.lookUp(wanted)
                 }
                 if (copy != null) {
                     ahead?.cancel()
                     took += "${library.name} ${since(at)} (found)"
                     return@coroutineScope Resolution(library, copy, streamOf(library, copy.sourceId, quality)).also { logSlow(wanted, started, took) }
                 }
-                took += "${library.name} ${since(at)} (not there)"
+                took += "${library.name} ${since(at)} (not there${if (known == LibraryIndex.Answer.Missing) ", by its index" else ""})"
                 if (misses.size > 10_000) misses.clear()
                 misses[missKey] = clock()
             } catch (e: CancellationException) {

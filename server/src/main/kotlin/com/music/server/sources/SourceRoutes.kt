@@ -74,7 +74,10 @@ fun Route.sourceRoutes(services: Services) {
                 secrets = secrets,
             )
             // A new library: Listen learns its songs.
-            if (created.kind.isLibrary) services.listen.learnSoon()
+            if (created.kind.isLibrary) {
+                services.listen.learnSoon()
+                services.libraryIndex.refreshSoon()
+            }
             call.respond(services.sources.visibleTo(user).first { it.id == created.id })
         }
 
@@ -93,6 +96,8 @@ fun Route.sourceRoutes(services: Services) {
                     position = change.position,
                 )
                 services.registry.forget(source.id)
+                // A library changed (another server, or switched on): its index is made again.
+                if (source.kind.isLibrary) services.libraryIndex.refreshSoon()
                 call.respond(services.sources.visibleTo(user).first { it.id == source.id })
             }
 

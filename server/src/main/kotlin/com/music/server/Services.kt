@@ -102,7 +102,9 @@ class Services(
     val setup = SourceSetup(http)
     val registry = SourceRegistry(http, sources) { owner -> config.localSources || kotlinx.coroutines.runBlocking { users.byId(owner) }?.isAdmin == true }
     val lidarr = LidarrRequests(db, sources, registry, http, scope, clock)
-    val catalog = Catalog(sources, registry, lidarr, clock)
+    /** Every library song in memory, so finding a song's library copy doesn't wait on a search. */
+    val libraryIndex = com.music.server.music.LibraryIndex(sources, registry, scope, clock)
+    val catalog = Catalog(sources, registry, lidarr, clock, libraryIndex)
     val streamer = Streamer(http, config.ffmpeg, config.maxTranscodes, selfUrl)
     val playlists = PlaylistStore(db, clock)
     val history = HistoryStore(db)
