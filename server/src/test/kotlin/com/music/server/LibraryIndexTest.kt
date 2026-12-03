@@ -101,6 +101,15 @@ class LibraryIndexTest {
             runCatching { services.catalog.resolve(admin, fromYouTube("Some Other Song"), via = null, StreamQuality.Original, thorough = false) }
             assertFalse(asked.toString(), asked.any { "searchTerm=" in it || it.startsWith("/Artists") })
 
+            // After a restart, the index kept on disk is ready at once: nothing is read from the library.
+            asked.clear()
+            val restarted = LibraryIndex(services.sources, services.registry, services.scope, dir = java.io.File(services.config.dataDir, "library-index"))
+            assertEquals(LibraryIndex.Answer.Unknown, restarted.lookUp(library, fromYouTube("Paper Lanterns")))
+            restarted.load()
+            assertEquals(mapOf(library.id to titles.size), restarted.sizes())
+            assertEquals("s1", (restarted.lookUp(library, fromYouTube("Paper Lanterns")) as LibraryIndex.Answer.Found).track.sourceId)
+            assertTrue(asked.toString(), asked.isEmpty())
+
             // A changed library isn't trusted to its old index until it's been gone through again.
             kotlinx.coroutines.delay(5) // A later time than it was indexed at.
             val changed = services.sources.update(library.id, name = "Home Jellyfin")

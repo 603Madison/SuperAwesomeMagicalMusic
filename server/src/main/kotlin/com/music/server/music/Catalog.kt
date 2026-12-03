@@ -71,7 +71,7 @@ class Catalog(
         val fromLibrary = libraries.any { it.id == via && wanted.source == registry.music(it)?.type }
         // (Not when a library's index already has it: that copy plays.)
         val indexed = libraries.any { index?.lookUp(it, wanted) is LibraryIndex.Answer.Found }
-        val ahead = if (!thorough && !fromLibrary && !indexed && libraries.isNotEmpty()) async { onServices(sources, wanted, via, quality, false, errors, took) } else null
+        val ahead = if (!fromLibrary && !indexed && libraries.isNotEmpty()) async { onServices(sources, wanted, via, quality, thorough, errors, took) } else null
 
         // 1. Libraries, the one the song came from first.
         var missingFromLibraries = true

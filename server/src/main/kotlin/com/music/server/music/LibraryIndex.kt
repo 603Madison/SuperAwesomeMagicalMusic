@@ -6,7 +6,11 @@ import com.music.player.sources.TrackMatcher
 import com.music.server.sources.SourceRegistry
 import com.music.server.sources.SourceStore
 import com.music.server.sources.StoredSource
+import com.music.player.net.AppJson
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -14,7 +18,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 /**
  * Every song in each library (Jellyfin, a Subsonic server), kept in memory, so "is this song in
@@ -25,16 +32,23 @@ import java.util.concurrent.ConcurrentHashMap
  * The index is the library's songs by title, as [TrackMatcher] compares them (a match must have
  * the same title once tidied), so a look-up is one map read and [TrackMatcher.bestMatch] over a
  * handful of songs. It's made by going through the library a page at a time, soon after the
- * server starts and then every half hour, and again when a library's settings change. Until a
- * library's index is ready (or after it failed), [lookUp] says it doesn't know, and the library
- * is searched as before.
+ * server starts and then every half hour, and again when a library's settings change. Each index
+ * is also kept in [dir], so after a restart it's ready at once rather than after going through
+ * the whole library again (minutes, for a big one). Until a library's index is ready (or when it
+ * fails for long), [lookUp] says it doesn't know, and the library is searched as before.
  */
 class LibraryIndex(
     private val store: SourceStore,
     private val registry: SourceRegistry,
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Where the indexes are kept between runs; null keeps them in memory only. */
+    private val dir: File? = null,
 ) {
+    /** An index as it's kept on disk. */
+    @Serializable
+    private class Saved(val version: Long, val builtAt: Long, val tracks: List<Track>)
+
     /** One library's songs, as of [builtAt], for the version of the source it was made from. */
     private class Snapshot(val version: Long, val builtAt: Long, val byTitle: Map<String, List<Track>>, val size: Int)
 
@@ -51,9 +65,10 @@ class LibraryIndex(
     private val snapshots = ConcurrentHashMap<String, Snapshot>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
-    /** Keeps the indexes up to date in the background. */
+    /** Keeps the indexes up to date in the background (those kept from the last run first). */
     fun start() {
         scope.launch {
+            load()
             delay(START_DELAY_MS)
             while (isActive) {
                 try {
@@ -120,8 +135,45 @@ class LibraryIndex(
             if (seen.size > MAX_SONGS) break
             cursor = page.next ?: break
         }
-        snapshots[library.id] = Snapshot(library.updatedAt, clock(), byTitle, seen.size)
+        val snapshot = Snapshot(library.updatedAt, clock(), byTitle, seen.size)
+        snapshots[library.id] = snapshot
         log.info("Indexed {}: {} songs in {} ms", library.name, seen.size, clock() - started)
+        save(library.id, snapshot)
+    }
+
+    /** The indexes kept from the last run, for libraries that are still the same. */
+    suspend fun load() = withContext(Dispatchers.IO) {
+        val folder = dir ?: return@withContext
+        val libraries = store.all().filter { it.kind.isLibrary && it.enabled }.associateBy { it.id }
+        for (file in folder.listFiles { f -> f.name.endsWith(SUFFIX) }.orEmpty()) {
+            val library = libraries[file.name.removeSuffix(SUFFIX)]
+            if (library == null) {
+                file.delete() // A library that's gone.
+                continue
+            }
+            try {
+                val saved = GZIPInputStream(file.inputStream()).use { AppJson.decodeFromString(Saved.serializer(), it.readBytes().decodeToString()) }
+                if (saved.version != library.updatedAt) continue // Changed since: made again soon.
+                val byTitle = saved.tracks.groupBy { TrackMatcher.normalizeTitle(it.title) }
+                snapshots.putIfAbsent(library.id, Snapshot(saved.version, saved.builtAt, byTitle, saved.tracks.size))
+                log.info("Loaded the index of {}: {} songs", library.name, saved.tracks.size)
+            } catch (e: Exception) {
+                log.warn("Couldn't load the index of {}: {}", library.name, e.message)
+            }
+        }
+    }
+
+    private suspend fun save(id: String, snapshot: Snapshot) = withContext(Dispatchers.IO) {
+        val folder = dir ?: return@withContext
+        try {
+            folder.mkdirs()
+            val saved = Saved(snapshot.version, snapshot.builtAt, snapshot.byTitle.values.flatten())
+            val temp = File(folder, "$id$SUFFIX.tmp")
+            GZIPOutputStream(temp.outputStream()).use { it.write(AppJson.encodeToString(Saved.serializer(), saved).encodeToByteArray()) }
+            if (!temp.renameTo(File(folder, "$id$SUFFIX"))) temp.delete()
+        } catch (e: Exception) {
+            log.warn("Couldn't keep the library index: {}", e.message)
+        }
     }
 
     private companion object {
@@ -131,8 +183,14 @@ class LibraryIndex(
         const val START_DELAY_MS = 15_000L
         const val EVERY_MS = 30L * 60 * 1000
 
-        /** An index this old (its refreshes failing) isn't trusted: the library is asked instead. */
-        const val STALE_MS = 3L * 60 * 60 * 1000
+        /**
+         * An index this old (its refreshes failing, or kept from a run long ago) isn't trusted:
+         * the library is asked instead. A song gone since only costs a moment: it won't play from
+         * the library, and the next source is tried.
+         */
+        const val STALE_MS = 24L * 60 * 60 * 1000
+
+        const val SUFFIX = ".json.gz"
 
         /** More than any music library has: a server that never stops paging is cut off here. */
         const val MAX_SONGS = 1_000_000
