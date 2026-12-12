@@ -177,6 +177,9 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE state = 'done'")
     suspend fun done(): List<DownloadRow>
 
+    @Query("SELECT * FROM downloads")
+    suspend fun every(): List<DownloadRow>
+
     /** What the phone kept by itself, from the person's stations. */
     @Query("SELECT * FROM downloads WHERE origin IS NOT NULL")
     suspend fun smart(): List<DownloadRow>

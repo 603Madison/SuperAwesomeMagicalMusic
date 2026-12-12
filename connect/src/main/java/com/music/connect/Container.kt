@@ -79,6 +79,7 @@ class Container(val context: Context) {
         // A card going in or out: what's on it is there or not, and downloads waiting for it go on.
         storage.watch { downloads.storageChanged() }
     }
+    val smart = com.music.connect.data.SmartDownloads(downloads, api, prefs, storage)
     val signIn = com.music.connect.net.SignIn(context, api, prefs)
 
     /** Signing in as whoever is signed in to SuperAwesomeMagicalOrchestrator on this phone. */
@@ -255,6 +256,12 @@ class Container(val context: Context) {
         val tracks = library.offlinePlaylists().flatMap { library.entriesNow(it) }.map { it.track }
         downloads.queue(tracks)
     }
+
+    /**
+     * Smart downloads: keeps the top songs of the person's stations on the phone. Unless [force],
+     * not more often than every few hours. Whatever it queues is fetched by the download worker.
+     */
+    suspend fun refreshSmartDownloads(force: Boolean = false) = smart.refresh(force)
 
     /** The server no longer accepts this phone's sign-in (signed out from the server, say). */
     fun signedOutByServer() {

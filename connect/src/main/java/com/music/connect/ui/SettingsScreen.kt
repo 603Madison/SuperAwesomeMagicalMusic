@@ -116,6 +116,7 @@ fun SettingsScreen() {
             QualityChoice("Download quality", settings.kbpsDownload, false) { k -> update { it.copy(kbpsDownload = k) } }
             ToggleRow("Only on Wi-Fi", "Downloads wait for Wi-Fi or another unmetered network.", settings.downloadOnWifiOnly) { v -> update { it.copy(downloadOnWifiOnly = v) } }
             DownloadStorageSettings(settings)
+            SmartDownloadSettings(settings)
         }
 
         Panel("Listen") { NowPlayingSettings() }
@@ -169,7 +170,7 @@ fun SettingsScreen() {
 
 /** A settings group: a small heading above a card, as in the other apps. */
 @Composable
-private fun Panel(title: String, content: @Composable () -> Unit) {
+internal fun Panel(title: String, content: @Composable () -> Unit) {
     SectionCard(title) { content() }
 }
 
@@ -190,7 +191,7 @@ private fun QualityChoice(label: String, kbps: Int, inUse: Boolean, onPick: (Int
 }
 
 @Composable
-private fun ToggleRow(label: String, help: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(label: String, help: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)

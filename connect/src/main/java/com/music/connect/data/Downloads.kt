@@ -113,14 +113,18 @@ class Downloads(
         if (added) onQueued()
     }
 
+    /** Takes a download off the phone, because the person asked to: a song smart downloads kept isn't put back. */
     suspend fun remove(track: ApiTrack) {
-        dao.get(track.key)?.file?.let { File(it).delete() }
+        val row = dao.get(track.key)
+        if (row?.origin != null) prefs.update { it.copy(smartDismissed = (it.smartDismissed - track.key + track.key).takeLast(MAX_DISMISSED)) }
+        row?.let { removeRow(it) }
+        // (Parts too, though the row may be gone already.)
         storage.folders().forEach { partFile(track.key, it).delete() }
         dao.delete(track.key)
     }
 
-    /** The rows kept by the phone itself (see [SmartDownloads]). */
-    suspend fun smartRows(): List<DownloadRow> = dao.smart()
+    /** Every row, whoever kept it. */
+    suspend fun allRows(): List<DownloadRow> = dao.every()
 
     /** Notes that smart downloads [keys] are still wanted. */
     suspend fun stillWanted(keys: Collection<String>) {
@@ -286,6 +290,9 @@ class Downloads(
 
         /** The start of the origin of a song the phone kept by itself (then the station's id). */
         const val SMART = "smart:"
+
+        /** The songs the person took off that smart downloads remember not to put back. */
+        private const val MAX_DISMISSED = 500
 
         /** Room left over when moving. */
         private const val MOVE_MARGIN = 50L * 1024 * 1024

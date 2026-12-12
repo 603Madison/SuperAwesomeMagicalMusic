@@ -28,6 +28,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             container.library.sync()
             container.flushListens()
             container.keepOfflineDownloaded()
+            // The stations' songs are their own errand: it going wrong doesn't fail the sync.
+            try {
+                container.refreshSmartDownloads()
+            } catch (e: ServerException) {
+                if (e.code == 401) throw e
+                Log.i(TAG, "Smart downloads will try again: ${e.message}")
+            } catch (e: java.io.IOException) {
+                Log.i(TAG, "Smart downloads will try again: ${e.message}")
+            }
             Result.success()
         } catch (e: ServerException) {
             if (e.code == 401) container.signedOutByServer()

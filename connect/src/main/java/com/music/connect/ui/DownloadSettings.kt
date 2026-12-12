@@ -129,3 +129,141 @@ private fun StorageRow(selected: Boolean, title: String, detail: String, tag: St
         }
     }
 }
+
+private val SONG_STEPS = listOf(10, 25, 50, 100)
+private val LIMIT_STEPS = listOf(1024, 2048, 5120, 10240, 0)
+
+private fun limitLabel(mb: Int) = if (mb <= 0) "No limit" else "${mb / 1024} GB"
+
+/**
+ * Smart downloads: the phone keeps the top songs of the person's own stations, so they play with
+ * no connection, and swaps them as the stations change. Songs the person downloaded are left alone.
+ */
+@Composable
+internal fun SmartDownloadSettings(settings: Settings) {
+    val c = appContainer()
+    val scope = rememberCoroutineScope()
+    val downloads by c.downloads.all.collectAsState(initial = emptyList())
+    var names by remember { mutableStateOf(mapOf("mine" to "Radio", "rewind" to "Rewind", "discovery" to "Discovery")) }
+    var confirmOff by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    val mine = downloads.filter { it.smart }
+
+    androidx.compose.runtime.LaunchedEffect(settings.smartDownloads, settings.server) {
+        if (!settings.smartDownloads) return@LaunchedEffect
+        runCatching { c.api.personalStations() }.getOrNull()?.let { stations ->
+            names = names + stations.associate { it.kind to it.name }
+        }
+    }
+
+    fun refresh() {
+        // The app's own scope: it carries on if the screen is left.
+        working = true
+        c.scope.launch {
+            val result = runCatching { c.refreshSmartDownloads(force = true) }
+            working = false
+            status = result.fold(
+                onSuccess = {
+                    when {
+                        it.skipped -> null
+                        it.wanted == 0 -> "Your stations have no songs to keep yet: they learn from what you listen to."
+                        else -> buildString {
+                            append("${it.queued} new")
+                            if (it.letGo > 0) append(", ${it.letGo} let go")
+                            if (it.noRoom > 0) append(", ${it.noRoom} without room")
+                        }
+                    }
+                },
+                onFailure = { "Couldn't reach the server: ${it.message ?: "try again"}" },
+            )
+        }
+    }
+
+    ToggleRow(
+        "Smart downloads",
+        "Keeps the top songs of your own stations on the phone to play with no connection, and swaps them as your listening changes.",
+        settings.smartDownloads,
+    ) { on ->
+        if (on) {
+            scope.launch {
+                c.prefs.update { it.copy(smartDownloads = true) }
+                refresh()
+            }
+        } else if (mine.isNotEmpty()) {
+            confirmOff = true
+        } else {
+            scope.launch { c.prefs.update { it.copy(smartDownloads = false) } }
+        }
+    }
+
+    if (settings.smartDownloads) {
+        Text("Stations", style = MaterialTheme.typography.bodyLarge)
+        com.music.connect.data.SmartDownloads.STATIONS.forEach { id ->
+            val on = id in settings.smartStations
+            ToggleRow(names[id] ?: id, "${mine.count { it.origin == Downloads_SMART + id }} songs kept", on) { v ->
+                scope.launch {
+                    c.prefs.update { it.copy(smartStations = if (v) it.smartStations + id else it.smartStations - id) }
+                    refresh()
+                }
+            }
+        }
+        ChoiceRow("Songs per station", "${settings.smartSongsPerStation}", SONG_STEPS.map { it to "$it" }) { v ->
+            scope.launch { c.prefs.update { it.copy(smartSongsPerStation = v) }; refresh() }
+        }
+        ChoiceRow("Room to use", limitLabel(settings.smartLimitMb), LIMIT_STEPS.map { it to limitLabel(it) }) { v ->
+            scope.launch { c.prefs.update { it.copy(smartLimitMb = v) }; refresh() }
+        }
+        val done = mine.filter { it.done }
+        Text(
+            "Kept now: ${done.size} songs, ${sizeLabel(done.sumOf { it.bytes })}" + (mine.size - done.size).let { if (it > 0) " · $it on the way" else "" },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        androidx.compose.material3.FilledTonalButton(onClick = { refresh() }, enabled = !working) {
+            Text(if (working) "Looking…" else "Update now")
+        }
+        Text(
+            "Uses the download quality and Wi-Fi setting above, and the storage you chose. It looks again every few hours, and a song that leaves a station stays a few days first. Songs you download yourself, or take off, are never swapped.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    if (confirmOff) {
+        AlertDialog(
+            onDismissRequest = { confirmOff = false },
+            title = { Text("Turn off smart downloads?") },
+            text = { Text("${mine.size} songs from your stations are on the phone. Keep them as your own downloads, or remove them?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmOff = false
+                    scope.launch { c.prefs.update { it.copy(smartDownloads = false) }; c.downloads.endSmart(keep = true) }
+                }) { Text("Keep them") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    confirmOff = false
+                    scope.launch { c.prefs.update { it.copy(smartDownloads = false) }; c.downloads.endSmart(keep = false) }
+                }) { Text("Remove them") }
+            },
+        )
+    }
+}
+
+private const val Downloads_SMART = com.music.connect.data.Downloads.SMART
+
+@Composable
+private fun ChoiceRow(label: String, current: String, steps: List<Pair<Int, String>>, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        androidx.compose.foundation.layout.Box {
+            androidx.compose.material3.FilledTonalButton(onClick = { open = true }) { Text(current) }
+            androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }) {
+                steps.forEach { (value, text) ->
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onPick(value) })
+                }
+            }
+        }
+    }
+}

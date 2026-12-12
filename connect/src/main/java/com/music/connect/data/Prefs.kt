@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.music.connect.net.ApiJson
@@ -34,6 +35,17 @@ data class Settings(
     val downloadOnWifiOnly: Boolean = true,
     /** Where downloads are kept: [DownloadStorage.PHONE], or an SD card's id. */
     val downloadStorage: String = DownloadStorage.PHONE,
+    /** Keeps the top songs of the person's stations on the phone, and swaps them as their taste changes (see [SmartDownloads]). */
+    val smartDownloads: Boolean = false,
+    /** Which stations (their ids: mine, rewind, discovery) smart downloads keep songs from. */
+    val smartStations: Set<String> = SmartDownloads.STATIONS.toSet(),
+    val smartSongsPerStation: Int = 25,
+    /** How much the phone keeps for smart downloads, in MB (0: no limit but the room on the storage). */
+    val smartLimitMb: Int = 2048,
+    /** When smart downloads last looked at the stations. */
+    val smartLastAt: Long = 0,
+    /** Songs the person took off the phone themselves: smart downloads don't put them back. */
+    val smartDismissed: List<String> = emptyList(),
     val levelling: Boolean = true,
     /** The DJ on the person's own stations speaks (otherwise its words are only shown). */
     val djVoice: Boolean = true,
@@ -116,6 +128,12 @@ class Prefs(private val context: Context) {
         prefs[KBPS_DOWNLOAD] = next.kbpsDownload
         prefs[DOWNLOAD_WIFI_ONLY] = next.downloadOnWifiOnly
         prefs[DOWNLOAD_STORAGE] = next.downloadStorage
+        prefs[SMART_DOWNLOADS] = next.smartDownloads
+        prefs[SMART_STATIONS] = next.smartStations.joinToString(",")
+        prefs[SMART_PER_STATION] = next.smartSongsPerStation
+        prefs[SMART_LIMIT_MB] = next.smartLimitMb
+        prefs[SMART_LAST_AT] = next.smartLastAt
+        prefs[SMART_DISMISSED] = next.smartDismissed.joinToString("\n")
         prefs[LEVELLING] = next.levelling
         prefs[DJ_VOICE] = next.djVoice
         prefs[SPEAKERS] = next.speakers
@@ -139,6 +157,12 @@ class Prefs(private val context: Context) {
         kbpsDownload = prefs[KBPS_DOWNLOAD] ?: 0,
         downloadOnWifiOnly = prefs[DOWNLOAD_WIFI_ONLY] ?: true,
         downloadStorage = prefs[DOWNLOAD_STORAGE] ?: DownloadStorage.PHONE,
+        smartDownloads = prefs[SMART_DOWNLOADS] ?: false,
+        smartStations = prefs[SMART_STATIONS]?.split(",")?.filter { it.isNotBlank() }?.toSet() ?: SmartDownloads.STATIONS.toSet(),
+        smartSongsPerStation = prefs[SMART_PER_STATION] ?: 25,
+        smartLimitMb = prefs[SMART_LIMIT_MB] ?: 2048,
+        smartLastAt = prefs[SMART_LAST_AT] ?: 0,
+        smartDismissed = prefs[SMART_DISMISSED].orEmpty().lines().filter { it.isNotBlank() },
         levelling = prefs[LEVELLING] ?: true,
         djVoice = prefs[DJ_VOICE] ?: true,
         speakers = prefs[SPEAKERS] ?: true,
@@ -162,6 +186,12 @@ class Prefs(private val context: Context) {
         val KBPS_DOWNLOAD = intPreferencesKey("kbps_download")
         val DOWNLOAD_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
         val DOWNLOAD_STORAGE = stringPreferencesKey("download_storage")
+        val SMART_DOWNLOADS = booleanPreferencesKey("smart_downloads")
+        val SMART_STATIONS = stringPreferencesKey("smart_stations")
+        val SMART_PER_STATION = intPreferencesKey("smart_per_station")
+        val SMART_LIMIT_MB = intPreferencesKey("smart_limit_mb")
+        val SMART_LAST_AT = longPreferencesKey("smart_last_at")
+        val SMART_DISMISSED = stringPreferencesKey("smart_dismissed")
         val LEVELLING = booleanPreferencesKey("levelling")
         val DJ_VOICE = booleanPreferencesKey("dj_voice")
         val SPEAKERS = booleanPreferencesKey("speakers")

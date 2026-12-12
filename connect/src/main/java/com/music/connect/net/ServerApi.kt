@@ -575,6 +575,10 @@ class ServerApi(
 
     suspend fun personalStations(): List<PersonalStation> = get("${base()}/api/radio/personal", ListSerializer(PersonalStation.serializer()))
 
+    /** The songs a personal station would put first, best first (for smart downloads). */
+    suspend fun personalLineup(id: String, count: Int): List<ApiTrack> =
+        get("${base()}/api/radio/personal/${enc(id)}/lineup?count=$count", ListSerializer(ApiTrack.serializer()))
+
     /** What's on, as heard by the stream tuned in as [listener] that has played [positionMs] of it. */
     suspend fun personalNow(id: String, zone: String, listener: String? = null, positionMs: Long = 0): PersonalNow =
         get(
