@@ -32,6 +32,30 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     private val settings = container.settings
     val current: StateFlow<AppSettings> = container.settingsState
 
+    /** Where downloads can be kept right now (the phone, and any SD card that's in). */
+    fun storageVolumes() = container.downloadStorage.volumes()
+    val storageChanges: StateFlow<Int> = container.storageChanges
+    val downloaded = container.downloads.downloads
+    val moving = container.downloads.moving
+    private val _moveStatus = MutableStateFlow<ActionStatus?>(null)
+    val moveStatus = _moveStatus.asStateFlow()
+
+    /** Keeps new downloads on [volume]; songs waiting for a card that's now in go on. */
+    fun chooseStorage(volume: com.music.player.downloads.StorageVolume) = launch {
+        settings.setDownloads(current.value.downloads.copy(storage = volume.id))
+        container.downloads.resumeQueued()
+    }
+
+    /** Moves the downloaded songs to [volume]; it carries on if the screen is left. */
+    fun moveDownloads(volume: com.music.player.downloads.StorageVolume) {
+        container.appScope.launch {
+            _moveStatus.value = runCatching { container.downloads.move(volume) }.fold(
+                onSuccess = { ActionStatus(message = "Moved $it songs to ${volume.label}") },
+                onFailure = { ActionStatus(message = it.message ?: "Couldn't move the downloads", isError = true) },
+            )
+        }
+    }
+
     private val _jellyfin = MutableStateFlow(ActionStatus())
     val jellyfinStatus = _jellyfin.asStateFlow()
     private val _lidarr = MutableStateFlow(ActionStatus())

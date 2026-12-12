@@ -37,6 +37,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             NetworkClass.WIFI -> Unit
         }
 
+        // The SD card chosen for downloads isn't in: wait for it (a card going in starts this again).
+        if (container.downloads.folder() == null) return Result.retry()
+
         // An upgrade leaves the current copy in place (and playable) until the better one is saved.
         if (!upgrade) dao.updateProgress(key, DownloadStatus.DOWNLOADING, 0f)
         var target: File? = null
@@ -55,7 +58,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             }
             runCatching { setForeground(foregroundInfo(entity.track.title)) }
                 .onFailure { Log.i(TAG, "Downloading without a foreground notification", it) }
-            val file = container.downloads.fileFor(key, selected.stream.fileExtension)
+            val file = container.downloads.fileFor(key, selected.stream.fileExtension) ?: throw IOException("The SD card isn't in")
             target = file
             val partial = File(file.path + ".part")
             ChunkedDownloader(container.httpClient).download(

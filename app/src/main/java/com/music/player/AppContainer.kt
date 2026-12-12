@@ -94,7 +94,17 @@ class AppContainer(val context: Context) {
         saveSession = { settings.setSiriusXmSession(it) },
     )
 
-    val downloads = DownloadRepository(context, database.downloads(), settings)
+    val downloadStorage = com.music.player.downloads.DownloadStorage(context)
+    val downloads = DownloadRepository(context, database.downloads(), settings, downloadStorage)
+    /** Counts a card going in or out, for screens that list them. */
+    val storageChanges = kotlinx.coroutines.flow.MutableStateFlow(0)
+    init {
+        // A card going in: downloads that waited for it go on.
+        downloadStorage.watch {
+            storageChanges.value++
+            appScope.launch { downloads.resumeQueued() }
+        }
+    }
     val missingDetails = MissingDetails(database.playlists(), database.downloads())
     val radio = RadioBrowserClient(httpClient, userAgent = "SuperAwesomeMagicalMusic/${versionDescription.substringBefore(' ')}")
     /** Songs kept for dead zones (see PlaybackCache). */

@@ -64,6 +64,8 @@ data class QualitySettings(
 data class DownloadSettings(
     val allowCellular: Boolean = false,
     val allowSatellite: Boolean = false,
+    /** Where downloads are kept: [com.music.player.downloads.DownloadStorage.PHONE], or an SD card's id. */
+    val storage: String = com.music.player.downloads.DownloadStorage.PHONE,
 )
 
 /** How music plays, beyond where it comes from. */

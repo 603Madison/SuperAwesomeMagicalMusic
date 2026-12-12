@@ -196,6 +196,7 @@ private fun QualitySection(settings: AppSettings, viewModel: SettingsViewModel) 
             "Uses your satellite data allowance",
             settings.downloads.allowSatellite,
         ) { viewModel.setDownloads(settings.downloads.copy(allowSatellite = it)) }
+        DownloadStorageSettings(settings, viewModel)
         ToggleRow(
             "Load artwork on satellite",
             "Album art costs data on slow satellite links",

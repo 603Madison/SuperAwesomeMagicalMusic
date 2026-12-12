@@ -141,6 +141,7 @@ class SettingsRepository(context: Context) {
     suspend fun setDownloads(downloads: DownloadSettings) = store.edit {
         it[Keys.DL_CELLULAR] = downloads.allowCellular
         it[Keys.DL_SATELLITE] = downloads.allowSatellite
+        it[Keys.DL_STORAGE] = downloads.storage
     }
 
     /** Identifies the Nextcloud folder playlists were last synced with. */
@@ -240,6 +241,7 @@ class SettingsRepository(context: Context) {
             downloads = DownloadSettings(
                 allowCellular = this[Keys.DL_CELLULAR] ?: defaults.downloads.allowCellular,
                 allowSatellite = this[Keys.DL_SATELLITE] ?: defaults.downloads.allowSatellite,
+                storage = this[Keys.DL_STORAGE] ?: defaults.downloads.storage,
             ),
             loadArtworkOnSatellite = this[Keys.ARTWORK_ON_SATELLITE] ?: defaults.loadArtworkOnSatellite,
             boldText = this[Keys.BOLD_TEXT] ?: defaults.boldText,
@@ -335,6 +337,7 @@ class SettingsRepository(context: Context) {
         val Q_DATA_SAVER = intPreferencesKey("quality_data_saver")
         val DL_CELLULAR = booleanPreferencesKey("download_cellular")
         val DL_SATELLITE = booleanPreferencesKey("download_satellite")
+        val DL_STORAGE = stringPreferencesKey("download_storage")
         val ARTWORK_ON_SATELLITE = booleanPreferencesKey("artwork_on_satellite")
         val BOLD_TEXT = booleanPreferencesKey("bold_text")
         val BUFFER_AHEAD = intPreferencesKey("buffer_ahead_seconds")
