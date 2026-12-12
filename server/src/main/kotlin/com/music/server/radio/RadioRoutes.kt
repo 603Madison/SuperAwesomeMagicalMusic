@@ -157,6 +157,16 @@ fun Route.radioRoutes(services: Services) {
             )
         }
 
+        // The songs the station would put first, best first: what a phone keeps for listening
+        // offline ("smart downloads"). Not the station's stream: nothing goes on the air.
+        get("/personal/{id}/lineup") {
+            val user = call.requireUser(services)
+            val kind = kindOf(call)
+            val count = (call.request.queryParameters["count"]?.toIntOrNull() ?: DEFAULT_LINEUP).coerceIn(1, MAX_LINEUP)
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respond(radio.lineup(user, kind, count).map(art::outgoing))
+        }
+
         get("/personal/{id}/now") {
             val user = call.requireUser(services)
             val kind = kindOf(call)
@@ -238,3 +248,6 @@ fun PersonalRadio.radioTitle(user: User, id: String): String? {
 
 /** How far behind the station's clock listeners hear it: the burst on tuning in, and a player's buffer. */
 private const val HEARD_DELAY_MS = 3_000L
+
+private const val DEFAULT_LINEUP = 25
+private const val MAX_LINEUP = 100

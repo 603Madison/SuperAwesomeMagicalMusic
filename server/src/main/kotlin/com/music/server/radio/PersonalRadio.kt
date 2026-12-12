@@ -9,6 +9,7 @@ import com.music.server.db.Database
 import com.music.server.music.ApiTrack
 import com.music.server.music.BrowseKey
 import com.music.server.playlists.PlaylistStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -136,6 +137,31 @@ class PersonalRadio(private val services: Services) {
     }
 
     suspend fun thumbs(user: User): Map<String, Int> = store.thumbs(user.id).mapValues { it.value.first }
+
+    /**
+     * The songs [kind] would put first for [user], best first: what a phone keeps to play them
+     * without a connection. It changes as their listening does, not from one call to the next.
+     */
+    suspend fun lineup(user: User, kind: StationKind, count: Int): List<ApiTrack> {
+        val taste = taste(user)
+        if (taste.isEmpty) return emptyList()
+        val discovery = if (kind == StationKind.DISCOVERY || kind == StationKind.MINE) discoveryNow(user, taste) else emptyList()
+        return Programmer(kind).top(taste, discovery, store.recent(user.id), count, services.clock()).map { it.track }
+    }
+
+    /** The new songs found for [user], looked for now if they aren't kept (a few seconds, once in half a day). */
+    private suspend fun discoveryNow(user: User, taste: Taste): List<ApiTrack> {
+        val kept = discoveries[user.id]
+        if (kept != null && services.clock() - kept.first <= DISCOVERY_MS) return kept.second
+        return try {
+            findDiscoveries(user, taste).also { discoveries[user.id] = services.clock() to it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            CoreLog.w(TAG, "Couldn't find new songs for ${user.username}: ${e.message}")
+            kept?.second.orEmpty()
+        }
+    }
 
     /** Whether [user] has anything for the stations to play. */
     suspend fun ready(user: User): Boolean = !taste(user).isEmpty

@@ -100,6 +100,42 @@ class RadioTest {
     }
 
     @Test
+    fun `a station's top songs are the same each time, best first, and songs just heard make way`() {
+        // Twelve songs, the first played most; each by its own artist.
+        val songs = (1..12).map { song("Song $it", "Artist $it") }
+        fun listens(heardAt: (Int) -> Long) = songs.flatMapIndexed { i, s ->
+            (0 until 12 - i + 2).map { n -> Listen(s, heardAt(i) - n * 60_000L, 200_000, "web") }
+        }
+        val taste = Taste.build(listens { now - 3 * day }, emptyList(), emptyMap(), now)
+        val programmer = Programmer(StationKind.MINE)
+        val top = programmer.top(taste, emptyList(), emptyList(), 8, now)
+        assertEquals(8, top.size)
+        // Not a draw: asking again gives the same songs in the same order.
+        assertEquals(top.map { it.key }, programmer.top(taste, emptyList(), emptyList(), 8, now).map { it.key })
+        // No song twice; the most played comes first.
+        assertEquals(top.size, top.map { it.key }.toSet().size)
+        assertEquals("Song 1", top.first().track.title)
+
+        // A song heard a minute ago rests (as it does on air): it makes way for one not heard lately.
+        val heardLately = Taste.build(listens { i -> if (i == 0) now - 60_000L else now - 3 * day }, emptyList(), emptyMap(), now)
+        val after = programmer.top(heardLately, emptyList(), emptyList(), 8, now)
+        assertFalse(after.any { it.track.title == "Song 1" })
+        assertEquals(8, after.size)
+        // And comes back once its rest is over.
+        assertTrue(programmer.top(heardLately, emptyList(), emptyList(), 8, now + 5 * Programmer.HOUR_MS).any { it.track.title == "Song 1" })
+
+        // Songs played on the station rest too, and a thumbs down keeps one off for good.
+        val onAir = listOf(Played("mine", Taste.songKeyOf(songs[1]), Taste.artistKeyOf("Artist 2"), now - 60_000L))
+        assertFalse(programmer.top(taste, emptyList(), onAir, 8, now).any { it.track.title == "Song 2" })
+        val down = Taste.build(listens { now - 3 * day }, emptyList(), mapOf(Taste.songKeyOf(songs[0]) to (-1 to songs[0])), now)
+        assertFalse(programmer.top(down, emptyList(), emptyList(), 8, now).any { it.track.title == "Song 1" })
+
+        // Fewer songs than asked for: all of them, once; nothing at all: nothing.
+        assertEquals(12, programmer.top(taste, emptyList(), emptyList(), 50, now).size)
+        assertTrue(programmer.top(Taste.build(emptyList(), emptyList(), emptyMap(), now), emptyList(), emptyList(), 5, now).isEmpty())
+    }
+
+    @Test
     fun `each station follows its own clock`() {
         assertTrue(Programmer(StationKind.REWIND).clock.count { it == Rotation.RECURRENT } > Programmer(StationKind.REWIND).clock.size / 2)
         assertTrue(Programmer(StationKind.DISCOVERY).clock.count { it == Rotation.DISCOVERY } > Programmer(StationKind.DISCOVERY).clock.size / 2)

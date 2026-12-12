@@ -218,6 +218,8 @@ class Programmer(private val kind: StationKind) {
         now: Long,
         random: kotlin.random.Random,
         exclude: Set<String> = emptySet(),
+        /** The most wanted song that fits, not a weighted draw: the same answer each time (see [top]). */
+        best: Boolean = false,
     ): Candidate? {
         val wanted = clock[Math.floorMod(position, clock.size)]
         val restedSongs = played.filter { now - it.at < songRestMs }.map { it.key }.toSet() + lined.map { it.key } + exclude
@@ -237,10 +239,33 @@ class Programmer(private val kind: StationKind) {
                 val pool = taste.pool(rotation, discovery)
                     .filter { rotation != Rotation.DISCOVERY || it.key !in heardThisWeek }
                     .filter(rule)
-                weighted(pool, random)?.let { return it }
+                (if (best) mostWanted(pool) else weighted(pool, random))?.let { return it }
             }
         }
         return null
+    }
+
+    /** The highest weight; songs weighing the same keep the same order every time. */
+    private fun mostWanted(pool: List<Candidate>): Candidate? =
+        pool.maxWithOrNull(compareBy<Candidate> { it.weight }.thenBy { it.key.hashCode() }.thenBy { it.key })
+
+    /**
+     * The [count] songs this station would put first, for keeping on a phone to listen without a
+     * connection. Each position follows the station's clock like [pick], but takes the most wanted
+     * song that fits rather than a draw, so the list only changes as the person's listening does.
+     * Songs the person played lately (on a station or anywhere: [taste] knows) rest as they do on
+     * air, so what they just heard makes way for songs they haven't, and comes back later.
+     */
+    fun top(taste: Taste, discovery: List<ApiTrack>, played: List<Played>, count: Int, now: Long): List<Candidate> {
+        // What was listened to anywhere rests too; as a "station" of its own, so it doesn't space artists out.
+        val listened = taste.songs.values.mapNotNull { info -> info.lastPlayedAt?.let { Played(LISTENS, info.key, info.artistKey, it) } }
+        val history = (played + listened).sortedBy { it.at }
+        val lined = mutableListOf<Candidate>()
+        val random = kotlin.random.Random(0)
+        for (position in 0 until count) {
+            lined += pick(taste, discovery, history, lined, position, now, random, best = true) ?: break
+        }
+        return lined
     }
 
     private fun weighted(pool: List<Candidate>, random: kotlin.random.Random): Candidate? {
@@ -256,5 +281,8 @@ class Programmer(private val kind: StationKind) {
 
     companion object {
         const val HOUR_MS = 60 * 60 * 1000L
+
+        /** The "station" of listens that weren't on one (see [top]). */
+        private const val LISTENS = "listens"
     }
 }
