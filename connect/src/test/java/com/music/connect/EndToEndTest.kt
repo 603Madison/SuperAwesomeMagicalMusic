@@ -3,6 +3,7 @@ package com.music.connect
 import android.content.Context
 import androidx.room.Room
 import com.music.connect.data.ConnectDb
+import com.music.connect.data.DownloadStorage
 import com.music.connect.data.Downloads
 import com.music.connect.data.Library
 import com.music.connect.data.Prefs
@@ -253,6 +254,8 @@ class EndToEndTest {
     fun `downloads are fetched whole and play offline`() = runBlocking {
         signInWithPassword()
         val prefs = Prefs(context)
+        // (The settings outlive a test: not what another one chose.)
+        prefs.update { it.copy(downloadStorage = DownloadStorage.PHONE) }
         val downloads = Downloads(context, db, api, http.newBuilder().addInterceptor(ServerApi.authInterceptor({ base }, { token })).build(), prefs)
         val song = api.search("neon").allSongs.single()
         downloads.queue(listOf(song))
@@ -261,5 +264,72 @@ class EndToEndTest {
         assertArrayEquals(audio, file.readBytes())
         downloads.remove(song)
         assertEquals(null, downloads.fileFor(song))
+    }
+
+    @Test
+    fun `downloads can be kept on an SD card, wait while it's out, and move between storages`() = runBlocking {
+        signInWithPassword()
+        val prefs = Prefs(context)
+        val cardRoot = java.nio.file.Files.createTempDirectory("card").toFile()
+        var cardIn = true
+        val storage = DownloadStorage(context, removable = { if (cardIn) listOf(DownloadStorage.Removable(cardRoot, "sd:1234-ABCD", "SD card")) else emptyList() })
+        val downloads = Downloads(context, db, api, http.newBuilder().addInterceptor(ServerApi.authInterceptor({ base }, { token })).build(), prefs, storage)
+        val song = api.search("neon").allSongs.single()
+        val card = storage.volume("sd:1234-ABCD")!!
+        val phone = storage.volume(DownloadStorage.PHONE)!!
+        assertEquals(listOf(DownloadStorage.PHONE, "sd:1234-ABCD"), storage.volumes().map { it.id })
+
+        // On the phone, as before, until the person chooses the card.
+        prefs.update { it.copy(downloadStorage = card.id) }
+        try {
+            downloads.queue(listOf(song))
+            assertTrue(downloads.runQueue())
+            val onCard = downloads.fileFor(song)!!
+            assertEquals(card.folder, onCard.parentFile)
+            assertArrayEquals(audio, onCard.readBytes())
+            assertEquals(setOf(song.key), downloads.doneKeys.first())
+
+            // The card comes out: the song isn't playable, and is said to be on the card that isn't in.
+            val aside = File(cardRoot.parentFile, cardRoot.name + "-out")
+            assertTrue(cardRoot.renameTo(aside))
+            cardIn = false
+            downloads.storageChanged()
+            assertEquals(emptySet<String>(), downloads.doneKeys.first())
+            val away = downloads.all.first().single()
+            assertTrue(away.away && !away.done)
+            assertEquals(null, downloads.fileFor(song))
+
+            // Downloads for the card wait for it (nothing lands on the phone behind the person's back).
+            downloads.remove(song)
+            downloads.queue(listOf(song))
+            assertFalse(downloads.runQueue())
+            assertEquals(null, downloads.fileFor(song))
+            assertTrue(phone.folder.listFiles().orEmpty().none { it.extension != "" && it.length() > 0 })
+
+            // The card goes back in: the song downloads to it.
+            assertTrue(aside.renameTo(cardRoot))
+            cardIn = true
+            downloads.storageChanged()
+            assertTrue(downloads.runQueue())
+            assertEquals(card.folder, downloads.fileFor(song)!!.parentFile)
+
+            // Moved to the phone: the song plays from there, and the card's copy is gone.
+            assertEquals(1, downloads.move(phone))
+            val onPhone = downloads.fileFor(song)!!
+            assertEquals(phone.folder, onPhone.parentFile)
+            assertArrayEquals(audio, onPhone.readBytes())
+            assertTrue(card.folder.listFiles().orEmpty().isEmpty())
+            // Nothing left to move.
+            assertEquals(0, downloads.move(phone))
+
+            // And back to the card.
+            assertEquals(1, downloads.move(card))
+            assertEquals(card.folder, downloads.fileFor(song)!!.parentFile)
+            assertTrue(phone.folder.listFiles().orEmpty().none { it.name.endsWith(".moving") || it.length() == audio.size.toLong() })
+            downloads.remove(song)
+            assertEquals(null, downloads.fileFor(song))
+        } finally {
+            prefs.update { it.copy(downloadStorage = DownloadStorage.PHONE) }
+        }
     }
 }

@@ -73,7 +73,12 @@ class Container(val context: Context) {
     val library = Library(db, api, onChanged = { SyncWorker.enqueue(context) }) {
         settings.value.user?.let { PlaylistPerson(it.id, it.username, it.displayName) }
     }
-    val downloads = Downloads(context, db, api, http, prefs) { DownloadWorker.enqueue(context, settings.value.downloadOnWifiOnly) }
+    val storage = com.music.connect.data.DownloadStorage(context)
+    val downloads = Downloads(context, db, api, http, prefs, storage) { DownloadWorker.enqueue(context, settings.value.downloadOnWifiOnly) }
+    init {
+        // A card going in or out: what's on it is there or not, and downloads waiting for it go on.
+        storage.watch { downloads.storageChanged() }
+    }
     val signIn = com.music.connect.net.SignIn(context, api, prefs)
 
     /** Signing in as whoever is signed in to SuperAwesomeMagicalOrchestrator on this phone. */

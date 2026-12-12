@@ -1,6 +1,7 @@
 package com.music.connect.data
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -71,6 +72,13 @@ data class DownloadRow(
     val state: String = STATE_QUEUED,
     val error: String? = null,
     val updatedAt: Long,
+    /**
+     * Null for a song the person chose to keep. "smart:" and a station's id for one the phone kept
+     * by itself from that station (see SmartDownloads), which it may let go of again.
+     */
+    val origin: String? = null,
+    /** For a smart download: when it was last among the songs wanted (it's let go of once that's long ago). */
+    @ColumnInfo(defaultValue = "0") val wantedAt: Long = 0,
 ) {
     companion object {
         const val STATE_QUEUED = "queued"
@@ -169,6 +177,10 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE state = 'done'")
     suspend fun done(): List<DownloadRow>
 
+    /** What the phone kept by itself, from the person's stations. */
+    @Query("SELECT * FROM downloads WHERE origin IS NOT NULL")
+    suspend fun smart(): List<DownloadRow>
+
     @Upsert
     suspend fun upsert(row: DownloadRow)
 
@@ -188,7 +200,7 @@ interface ListenDao {
     suspend fun delete(ids: List<Long>)
 }
 
-@Database(entities = [PlaylistRow::class, EntryRow::class, PendingRow::class, DownloadRow::class, ListenRow::class], version = 2)
+@Database(entities = [PlaylistRow::class, EntryRow::class, PendingRow::class, DownloadRow::class, ListenRow::class], version = 3)
 abstract class ConnectDb : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
     abstract fun pending(): PendingDao
@@ -197,7 +209,7 @@ abstract class ConnectDb : RoomDatabase() {
 
     companion object {
         fun build(context: Context): ConnectDb =
-            Room.databaseBuilder(context, ConnectDb::class.java, "connect.db").addMigrations(MIGRATION_1_2).build()
+            Room.databaseBuilder(context, ConnectDb::class.java, "connect.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
 
         /**
          * Shared playlists: whose a playlist is and who it's shared with, and who added each song.
@@ -208,6 +220,14 @@ abstract class ConnectDb : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE playlists ADD COLUMN sharing TEXT")
                 db.execSQL("ALTER TABLE entries ADD COLUMN addedBy TEXT")
+            }
+        }
+
+        /** Smart downloads: where each download came from, and when it was last wanted. Everything downloaded stays. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE downloads ADD COLUMN origin TEXT")
+                db.execSQL("ALTER TABLE downloads ADD COLUMN wantedAt INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

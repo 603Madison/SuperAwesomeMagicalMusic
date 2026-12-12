@@ -645,8 +645,10 @@ fun DownloadsScreen() {
     val downloads by c.downloads.all.collectAsState(initial = emptyList())
     val playing by player.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val done = downloads.filter { it.done }
-    val waiting = downloads.filter { !it.done }
+    // The person's own first, then what the phone kept by itself from their stations.
+    val done = downloads.filter { it.done }.sortedBy { it.smart }
+    val away = downloads.filter { it.away }
+    val waiting = downloads.filter { !it.done && !it.away }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             ScreenTitle(
@@ -660,7 +662,7 @@ fun DownloadsScreen() {
                 FilledTonalButton(onClick = { player.playShuffled(done.map { it.track }) }, enabled = done.size > 1) { Icon(Icons.Rounded.Shuffle, null); Text("Shuffle") }
             }
         }
-        if (downloads.isEmpty()) item { Empty("Nothing downloaded yet", "Download songs from their ⋮ menu, or keep a whole playlist offline.", Icons.Rounded.CloudOff) }
+        if (downloads.isEmpty()) item { Empty("Nothing downloaded yet", "Download songs from their ⋮ menu, keep a whole playlist offline, or turn on smart downloads in Settings.", Icons.Rounded.CloudOff) }
         if (waiting.isNotEmpty()) {
             item { SectionTitle("Waiting (${waiting.size})") }
             itemsIndexed(waiting, key = { _, d -> "w-${d.track.key}" }) { i, d ->
@@ -672,10 +674,28 @@ fun DownloadsScreen() {
                 }
             }
         }
-        if (done.isNotEmpty()) item { SectionTitle("On this phone") }
-        itemsIndexed(done, key = { _, d -> "d-${d.track.key}" }) { i, d ->
-            CardItem(i, done.size) {
+        val own = done.count { !it.smart }
+        val kept = done.take(own)
+        val smart = done.drop(own)
+        if (kept.isNotEmpty()) item { SectionTitle(if (smart.isEmpty()) "On this phone" else "Your downloads (${kept.size})") }
+        itemsIndexed(kept, key = { _, d -> "d-${d.track.key}" }) { i, d ->
+            CardItem(i, kept.size) {
                 TrackRow(d.track, onClick = { player.play(done.map { it.track }, i) }, current = playing.track?.key == d.track.key, downloaded = true)
+            }
+        }
+        if (smart.isNotEmpty()) item { SectionTitle("From your stations (${smart.size})") }
+        itemsIndexed(smart, key = { _, d -> "d-${d.track.key}" }) { i, d ->
+            CardItem(i, smart.size) {
+                TrackRow(d.track, onClick = { player.play(done.map { it.track }, own + i) }, current = playing.track?.key == d.track.key, downloaded = true)
+            }
+        }
+        if (away.isNotEmpty()) {
+            item { SectionTitle("On the SD card, which isn't in (${away.size})") }
+            item { Text("Put it back in to play these.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
+            itemsIndexed(away, key = { _, d -> "a-${d.track.key}" }) { i, d ->
+                CardItem(i, away.size) {
+                    TrackRow(d.track, onClick = {}, extraActions = listOf("Remove" to { scope.launch { c.downloads.remove(d.track) } }))
+                }
             }
         }
         item { Spacer(Modifier.height(24.dp)) }

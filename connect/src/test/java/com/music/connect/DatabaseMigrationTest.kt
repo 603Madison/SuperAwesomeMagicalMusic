@@ -64,7 +64,7 @@ class DatabaseMigrationTest {
 
         // And the app reads it: the person's own, not shared, still kept offline.
         val context = RuntimeEnvironment.getApplication()
-        val room = Room.databaseBuilder(context, ConnectDb::class.java, DB).addMigrations(ConnectDb.MIGRATION_1_2).allowMainThreadQueries().build()
+        val room = Room.databaseBuilder(context, ConnectDb::class.java, DB).addMigrations(ConnectDb.MIGRATION_1_2, ConnectDb.MIGRATION_2_3).allowMainThreadQueries().build()
         try {
             val library = Library(room, ServerApi(OkHttpClient(), { "http://127.0.0.1:1" }, { null }))
             runBlocking {
@@ -77,6 +77,24 @@ class DatabaseMigrationTest {
             }
         } finally {
             room.close()
+        }
+    }
+
+    @Test
+    fun `version 2 downloads keep their files, and are the person's own, in smart downloads' version`() {
+        val track = """{"source":"JELLYFIN","sourceId":"song1","title":"Neon Tidepool","artist":"Velvet Satellites"}"""
+        migrations.createDatabase(DB, 2).use { db ->
+            db.execSQL("INSERT INTO downloads (`key`, track, file, bytes, description, state, updatedAt) VALUES ('JELLYFIN:song1', '$track', '/f.flac', 10, 'FLAC', 'done', 7)")
+        }
+        migrations.runMigrationsAndValidate(DB, 3, true, ConnectDb.MIGRATION_2_3).use { db ->
+            db.query("SELECT file, state, origin, wantedAt FROM downloads").use {
+                it.moveToFirst()
+                assertEquals("/f.flac", it.getString(0))
+                assertEquals("done", it.getString(1))
+                // Kept by the person: the phone never lets go of it.
+                assertTrue(it.isNull(2))
+                assertEquals(0, it.getInt(3))
+            }
         }
     }
 

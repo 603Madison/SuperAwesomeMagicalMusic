@@ -115,6 +115,7 @@ fun SettingsScreen() {
         Panel("Downloads") {
             QualityChoice("Download quality", settings.kbpsDownload, false) { k -> update { it.copy(kbpsDownload = k) } }
             ToggleRow("Only on Wi-Fi", "Downloads wait for Wi-Fi or another unmetered network.", settings.downloadOnWifiOnly) { v -> update { it.copy(downloadOnWifiOnly = v) } }
+            DownloadStorageSettings(settings)
         }
 
         Panel("Listen") { NowPlayingSettings() }

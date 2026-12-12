@@ -32,6 +32,8 @@ data class Settings(
     val kbpsDownload: Int = 0,
     /** Downloads wait for Wi-Fi (or another unmetered network). */
     val downloadOnWifiOnly: Boolean = true,
+    /** Where downloads are kept: [DownloadStorage.PHONE], or an SD card's id. */
+    val downloadStorage: String = DownloadStorage.PHONE,
     val levelling: Boolean = true,
     /** The DJ on the person's own stations speaks (otherwise its words are only shown). */
     val djVoice: Boolean = true,
@@ -113,6 +115,7 @@ class Prefs(private val context: Context) {
         prefs[KBPS_SATELLITE] = next.kbpsSatellite
         prefs[KBPS_DOWNLOAD] = next.kbpsDownload
         prefs[DOWNLOAD_WIFI_ONLY] = next.downloadOnWifiOnly
+        prefs[DOWNLOAD_STORAGE] = next.downloadStorage
         prefs[LEVELLING] = next.levelling
         prefs[DJ_VOICE] = next.djVoice
         prefs[SPEAKERS] = next.speakers
@@ -135,6 +138,7 @@ class Prefs(private val context: Context) {
         kbpsSatellite = prefs[KBPS_SATELLITE] ?: 64,
         kbpsDownload = prefs[KBPS_DOWNLOAD] ?: 0,
         downloadOnWifiOnly = prefs[DOWNLOAD_WIFI_ONLY] ?: true,
+        downloadStorage = prefs[DOWNLOAD_STORAGE] ?: DownloadStorage.PHONE,
         levelling = prefs[LEVELLING] ?: true,
         djVoice = prefs[DJ_VOICE] ?: true,
         speakers = prefs[SPEAKERS] ?: true,
@@ -157,6 +161,7 @@ class Prefs(private val context: Context) {
         val KBPS_SATELLITE = intPreferencesKey("kbps_satellite")
         val KBPS_DOWNLOAD = intPreferencesKey("kbps_download")
         val DOWNLOAD_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
+        val DOWNLOAD_STORAGE = stringPreferencesKey("download_storage")
         val LEVELLING = booleanPreferencesKey("levelling")
         val DJ_VOICE = booleanPreferencesKey("dj_voice")
         val SPEAKERS = booleanPreferencesKey("speakers")
