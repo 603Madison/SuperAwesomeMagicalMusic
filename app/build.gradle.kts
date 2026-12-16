@@ -19,8 +19,8 @@ android {
         applicationId = "com.music.player"
         minSdk = 26
         targetSdk = 36
-        versionCode = 78
-        versionName = "1.36.14"
+        versionCode = 79
+        versionName = "1.36.15"
     }
 
     // Release APKs are signed with one permanent key, so each release installs as an update over
