@@ -44,6 +44,7 @@ class MainActivity : Activity(), Host {
     private lateinit var softLeft: TextView
     private lateinit var softCentre: TextView
     private lateinit var softRight: TextView
+    private lateinit var softKeys: LinearLayout
     private var backCallback: Any? = null
 
     val top: Screen? get() = stack.lastOrNull()
@@ -113,7 +114,7 @@ class MainActivity : Activity(), Host {
         softLeft = softKey(Gravity.START).apply { setOnClickListener { this@MainActivity.top?.onOptions() } }
         softCentre = softKey(Gravity.CENTER).apply { setTextColor(color(R.color.muted)) }
         softRight = softKey(Gravity.END).apply { setOnClickListener { pop() } }
-        val softKeys = LinearLayout(c).apply {
+        softKeys = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(color(R.color.surface))
             addView(softLeft, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -204,6 +205,10 @@ class MainActivity : Activity(), Host {
         softLeft.text = screen.optionsLabel.orEmpty()
         softCentre.text = screen.centreLabel
         softRight.text = if (stack.size > 1) "Back" else "Exit"
+        // TCL feature phones: the labels go in the phone's own soft-key bar, and ours is hidden.
+        if (TclMenuBar.label(this, softLeft.text.toString(), softCentre.text.toString(), softRight.text.toString())) {
+            softKeys.visibility = android.view.View.GONE
+        }
     }
 
     fun hideKeyboard() {
