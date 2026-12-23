@@ -169,13 +169,19 @@ function endLiveStretch() {
 
 // ---- Loading and playing ----
 
-async function load(index: number, autoplay: boolean, startAt = 0) {
+/** [again]: the same song, picked up after its stream was lost (still the same listen). */
+async function load(index: number, autoplay: boolean, startAt = 0, again = false) {
   const item = state().queue[index];
   if (!item) return;
-  reportListen();
-  listenedMs = 0;
-  liveMark = 0;
-  reported = false;
+  if (retryTimer != null) clearTimeout(retryTimer);
+  retryTimer = null;
+  if (!again) {
+    reportListen();
+    listenedMs = 0;
+    liveMark = 0;
+    reported = false;
+    retries = 0;
+  }
   const token = ++loadToken;
   audio.pause();
   set({ index, current: null, buffering: true, error: null, position: startAt, duration: (item.track.durationMs ?? 0) / 1000, playing: autoplay, liveNow: null, liveHistory: [], personal: null, djSaid: null });
@@ -211,8 +217,41 @@ async function load(index: number, autoplay: boolean, startAt = 0) {
     onLiveStart(item.track);
   } catch (e) {
     if (token !== loadToken) return;
-    failed(e instanceof ApiError ? e.message : "Couldn't play this song");
+    // The server not answering at all may pass; when it says what's wrong, that's that.
+    if (autoplay && e instanceof ApiError && e.status === 0) lost(e.message);
+    else failed(e instanceof ApiError ? e.message : "Couldn't play this song");
   }
+}
+
+/** Times the song on has been picked up again, and what had been heard of it by the last one. */
+let retries = 0;
+let retriedAtMs = 0;
+let retryTimer: number | null = null;
+const RETRY_AFTER_MS = [500, 2_000, 6_000];
+
+/**
+ * The stream stopped (the network dropped for a moment, the server restarted, or the address
+ * kept for the song ran out): the song is looked up again and carries on from where it was, before
+ * it's given up as [message]. One that never started gets one more try: it's probably the song.
+ */
+function lost(message: string) {
+  const { queue, index, position } = state();
+  const item = queue[index];
+  if (!item || retryTimer != null) return;
+  const { kbps, thorough } = usePrefs.getState();
+  resolutions.delete(`${trackKey(item.track)}|${kbps}|${thorough}`);
+  const allowed = listenedMs > 0 || !navigator.onLine ? RETRY_AFTER_MS.length : 1;
+  if (retries >= allowed) {
+    failed(message);
+    return;
+  }
+  const from = liveStreamOf(item.track)?.live ? 0 : position;
+  set({ buffering: true, error: null });
+  retriedAtMs = listenedMs;
+  retryTimer = window.setTimeout(() => {
+    retryTimer = null;
+    if (state().queue[state().index] === item) void load(state().index, true, from, true);
+  }, RETRY_AFTER_MS[retries++]);
 }
 
 /**
@@ -546,6 +585,8 @@ audio.addEventListener("timeupdate", () => {
   const now = performance.now();
   if (!audio.paused && lastTick) listenedMs += Math.min(now - lastTick, 2000);
   lastTick = now;
+  // Playing well again: the next time the stream is lost starts from the beginning.
+  if (retries && listenedMs - retriedAtMs > 15_000) retries = 0;
   set({ position: offset + audio.currentTime });
   updatePositionState();
 });
@@ -575,8 +616,20 @@ audio.addEventListener("waiting", () => {
   window.setTimeout(() => {
     if (stalledAt === at && state().playing) reportLive(`stalled for ${STALL_REPORT_MS / 1000}s`, "stalled");
   }, STALL_REPORT_MS);
+  // A browser asks again and again for the rest of a song whose connection died, and never says
+  // so: after a while it's picked up afresh. (hls.js looks after its own streams.)
+  if (hls) return;
+  const token = loadToken;
+  window.setTimeout(() => {
+    if (stalledAt === at && token === loadToken && !audio.paused) lost("The song stopped loading");
+  }, listenedMs > 0 ? 12_000 : 40_000);
 });
 audio.addEventListener("ended", () => {
+  // Live radio has no end: the station's connection was closed.
+  if (state().current?.live) {
+    lost("The station stopped");
+    return;
+  }
   reportListen();
   if (state().sleepAt === "track") {
     set({ sleepAt: null, playing: false });
@@ -598,7 +651,7 @@ audio.addEventListener("error", () => {
     recoverMedia(hls);
     return;
   }
-  failed("The song stopped loading");
+  lost("The song stopped loading");
 });
 audio.volume = state().volume;
 
@@ -813,6 +866,7 @@ export const player = {
   async play() {
     const { index, queue, current, position } = state();
     if (index < 0 || !queue[index]) return;
+    if (retryTimer != null) return load(index, true, position, true);
     // After a reload, or after an error: load the song (where it was) first.
     if (!current || !audio.src) return load(index, true, position);
     set({ playing: true });
@@ -822,6 +876,12 @@ export const player = {
   pause() {
     pausing = true;
     audio.pause();
+    if (retryTimer != null) {
+      // Waiting to pick the song up again: playing it does that now.
+      clearTimeout(retryTimer);
+      retryTimer = null;
+      set({ current: null, playing: false, buffering: false });
+    }
     quiet();
     // One of the person's own stations: let go of it (the station stops sending, and goes off
     // the air once nobody's listening); playing again tunes in to what's on then.
