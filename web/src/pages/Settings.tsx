@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Bot, Copy, LogOut, Monitor, MonitorSmartphone, Smartphone } from "lucide-react";
 import { api } from "../lib/api";
 import { when } from "../lib/format";
+import type { Scrobbling } from "../lib/types";
 import { session, useSession } from "../lib/session";
 import { PALETTES, QUALITY_STEPS, qualityLabel, usePrefs } from "../player/prefs";
 import { SourcesSection } from "../components/Sources";
@@ -42,6 +43,11 @@ export function Settings() {
       <section className="panel">
         <h2>Signed in on</h2>
         <Devices key={signIns} />
+      </section>
+
+      <section className="panel">
+        <h2>Scrobbling</h2>
+        <ScrobblingSettings />
       </section>
 
       <section className="panel">
@@ -233,6 +239,50 @@ function ClaudeConnector({ onMade }: { onMade: () => void }) {
         </>
       )}
     </div>
+  );
+}
+
+const LISTENBRAINZ = "https://api.listenbrainz.org";
+
+/** What's listened to on any device, sent on to ListenBrainz (or a server with its API). */
+function ScrobblingSettings() {
+  const { data, error, setData } = useLoad(() => api.scrobbling(), []);
+  const [token, setToken] = useState("");
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (error) return <div className="notice notice-error">{error}</div>;
+  if (!data) return <Spinner />;
+  const apply = async (change: () => Promise<Scrobbling>, done?: string) => {
+    setBusy(true);
+    try { setData(await change()); setToken(""); if (done) toast(done); } catch (e) { errorToast(e); }
+    setBusy(false);
+  };
+  if (data.connected) {
+    return (
+      <div className="form-stack">
+        <p className="muted">
+          What you listen to, on any device, goes to {data.username ? <strong>{data.username}</strong> : "your account"} on {data.url === LISTENBRAINZ ? "ListenBrainz" : data.url}.
+          {data.lastSentAt ? ` Last sent ${when(data.lastSentAt)}.` : ""}
+          {data.waiting > 0 ? ` ${data.waiting} waiting to be sent.` : ""}
+        </p>
+        {data.error && <div className="notice notice-error">{data.error}</div>}
+        <Toggle label="Songs heard on live radio too" checked={data.radio} onChange={(radio) => void apply(() => api.setScrobbling({ radio }))} />
+        <div><Button variant="ghost" busy={busy} onClick={() => apply(() => api.stopScrobbling(), "Disconnected")}>Disconnect</Button></div>
+      </div>
+    );
+  }
+  return (
+    <form className="form-stack" onSubmit={(e) => { e.preventDefault(); void apply(() => api.setScrobbling({ token, url: url || undefined }), "Connected"); }}>
+      <p className="muted">
+        Sends the songs you listen to, on every device signed in here, to your ListenBrainz profile.
+        Your token is on <a href="https://listenbrainz.org/settings/" target="_blank" rel="noreferrer">ListenBrainz's settings page</a>.
+      </p>
+      <Field label="Token"><input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} required /></Field>
+      <Field label="Server" help="Leave empty for ListenBrainz itself, or the address of your own (Maloja, Koito).">
+        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={LISTENBRAINZ} />
+      </Field>
+      <div><Button busy={busy} disabled={!token.trim()} type="submit">Connect</Button></div>
+    </form>
   );
 }
 

@@ -5,6 +5,7 @@ import com.music.server.mcp.mcpRoutes
 import com.music.server.listen.listenRoutes
 import com.music.server.lite.liteRoutes
 import com.music.server.radio.radioRoutes
+import com.music.server.scrobble.scrobbleRoutes
 import io.ktor.server.plugins.contentnegotiation.ContentTypeWithQuality
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.pingPeriod
@@ -125,6 +126,7 @@ fun Application.module(services: Services) {
         listenRoutes(services)
         playlistRoutes(services)
         wrappedRoutes(services)
+        scrobbleRoutes(services)
         connectRoutes(services)
         speakerRoutes(services)
         mcpRoutes(services)

@@ -205,6 +205,17 @@ export interface Playlist {
   entries: PlaylistEntry[];
 }
 
+/** Sending what you listen to on to ListenBrainz. */
+export interface Scrobbling {
+  connected: boolean;
+  url: string;
+  username: string;
+  radio: boolean;
+  waiting: number;
+  lastSentAt?: number;
+  error?: string;
+}
+
 export interface Listen {
   track: Track;
   playedAt: number;

@@ -15,12 +15,15 @@ data class Listen(val track: ApiTrack, val playedAt: Long, val listenedMs: Long 
 
 /** What each person has listened to, newest first; kept to the latest [MAX_PER_USER] (years of it, for Wrapped). */
 class HistoryStore(private val db: Database) {
-    /** Keeps [listens]. One sent again (its answer was lost on the way to a phone) is only kept once. */
-    suspend fun add(userId: String, listens: List<Listen>) = db.tx {
-        listens.forEach { listen ->
+    /**
+     * Keeps [listens]. One sent again (its answer was lost on the way to a phone) is only kept
+     * once. Returns the ones that are new.
+     */
+    suspend fun add(userId: String, listens: List<Listen>): List<Listen> = db.tx {
+        val added = listens.filter { listen ->
             val track = PlaylistStore.TrackJson.encodeToString(ApiTrack.serializer(), listen.track)
             val known = one("SELECT 1 FROM history WHERE user_id = ? AND played_at = ? AND track = ? LIMIT 1", userId, listen.playedAt, track) { true }
-            if (known == true) return@forEach
+            if (known == true) return@filter false
             update(
                 "INSERT INTO history (user_id, track, played_at, listened_ms, client, station) VALUES (?, ?, ?, ?, ?, ?)",
                 userId,
@@ -30,12 +33,14 @@ class HistoryStore(private val db: Database) {
                 listen.client.take(60),
                 listen.station?.take(120)?.takeIf { it.isNotBlank() },
             )
+            true
         }
         // Everything older than the newest MAX_PER_USER goes (by the index, without counting them all).
         update(
             "DELETE FROM history WHERE user_id = ? AND played_at < (SELECT played_at FROM history WHERE user_id = ? ORDER BY played_at DESC LIMIT 1 OFFSET ?)",
             userId, userId, MAX_PER_USER - 1,
         )
+        added
     }
 
     suspend fun list(userId: String, limit: Int = 100, before: Long? = null): List<Listen> = db.read {

@@ -196,11 +196,12 @@ fun Route.playlistRoutes(services: Services) {
         post {
             val user = call.requireUser(services)
             val upload = call.receive<HistoryUpload>().listens.take(500)
-            services.history.add(
+            val added = services.history.add(
                 user.id,
                 // A phone whose clock is ahead mustn't put songs in the future (they'd be "latest" for good).
                 upload.map { it.copy(track = art.incoming(it.track), playedAt = it.playedAt.coerceIn(0, services.clock())) },
             )
+            services.scrobbles.listened(user.id, added)
             call.respond(mapOf("ok" to true))
         }
         delete {

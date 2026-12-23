@@ -43,6 +43,7 @@ private fun serve(config: ServerConfig) {
     services.libraryIndex.start()
     services.preloader.start()
     services.backups.start(services.scope)
+    services.scrobbles.start()
     // Sonos speakers and Music Assistant players join people's devices.
     services.speakers.start()
     log.info("SuperAwesomeMagicalMusic server {} listening on {}:{}, data in {}", Services.version, config.host, config.port, config.dataDir)

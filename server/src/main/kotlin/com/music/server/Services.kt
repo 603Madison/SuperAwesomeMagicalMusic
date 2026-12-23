@@ -117,6 +117,8 @@ class Services(
     val streamer = Streamer(http, config.ffmpeg, config.maxTranscodes, selfUrl)
     val playlists = PlaylistStore(db, clock)
     val history = HistoryStore(db)
+    /** What people listen to, sent to their ListenBrainz. */
+    val scrobbles = com.music.server.scrobble.Scrobbles(db, box, this.http, scope, local = { it.isAdmin || config.localSources }, clock)
     val artwork = Artwork(box)
     val browser = Browser(sources, registry)
     val importer = Importer(http, sources, registry)

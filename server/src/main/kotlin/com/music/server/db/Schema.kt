@@ -204,6 +204,28 @@ object Schema {
         );
         ALTER TABLE lidarr_requests ADD COLUMN song_detail TEXT;
         """,
+        // 10: scrobbling: each person's ListenBrainz, and the listens waiting to go there.
+        """
+        CREATE TABLE scrobble_accounts (
+            user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            url TEXT NOT NULL,
+            token TEXT NOT NULL,
+            username TEXT NOT NULL,
+            local INTEGER NOT NULL DEFAULT 0,
+            radio INTEGER NOT NULL DEFAULT 1,
+            sent_at INTEGER,
+            error TEXT,
+            failures INTEGER NOT NULL DEFAULT 0,
+            next_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE scrobbles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            track TEXT NOT NULL,
+            played_at INTEGER NOT NULL
+        );
+        CREATE INDEX scrobbles_user ON scrobbles (user_id, id);
+        """,
     )
 
     val version: Int get() = migrations.size

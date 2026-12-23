@@ -282,6 +282,14 @@ before making the link: it then sees every account's sources, SiriusXM, devices 
 tools take an `account` to look at someone's search or history), for as long as its admin is one. If Claude can't reach it behind
 Cloudflare, check that bot protection isn't blocking `/mcp`.
 
+## Scrobbling
+
+Each person can connect their ListenBrainz under **Settings › Scrobbling** in the web player: the
+songs they listen to on any device (songs heard on live radio too, unless they turn that off) are
+sent there by the server. A server with ListenBrainz's API (Maloja, Koito) works as well, unless
+*People can add their own sources* is off. Listens wait on the server while the service can't be
+reached. The token is kept sealed, like the sources' passwords.
+
 ## Security notes
 
 - Passwords are stored as PBKDF2 hashes; sign-ins are random tokens stored hashed. Browsers get an

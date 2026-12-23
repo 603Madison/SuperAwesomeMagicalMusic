@@ -1,6 +1,6 @@
 import type {
   ArtistView, ChannelView, NowView, StationTracks, PersonalNow, PersonalStation, Heard, ListenResult, ListenStatus,
-  AdminSettings, AuthConfig, KindsResponse, LidarrRequest, Listen, LyricsView, Wrapped, Playlist, PlaylistPerson, PlaylistSummary,
+  AdminSettings, AuthConfig, KindsResponse, LidarrRequest, Listen, Scrobbling, LyricsView, Wrapped, Playlist, PlaylistPerson, PlaylistSummary,
   ResolvedStream, SearchResults, ArtistPage, AlbumPage, ServerSettings, SessionInfo, SourcePlaylist, SourceView, Track, User, OidcSettings,
   DeviceRequest,
 } from "./types";
@@ -98,6 +98,9 @@ export const api = {
 
   history: (before?: number) => get<Listen[]>(`/api/history?limit=100${before ? `&before=${before}` : ""}`),
   addListens: (listens: Listen[]) => post<unknown>("/api/history", { listens }),
+  scrobbling: () => get<Scrobbling>("/api/me/scrobbling"),
+  setScrobbling: (change: { token?: string; url?: string; radio?: boolean }) => put<Scrobbling>("/api/me/scrobbling", change),
+  stopScrobbling: () => del<Scrobbling>("/api/me/scrobbling"),
   clearHistory: () => del<unknown>("/api/history"),
   wrapped: (year?: number) =>
     get<Wrapped>(`/api/wrapped?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}${year ? `&year=${year}` : ""}`),
