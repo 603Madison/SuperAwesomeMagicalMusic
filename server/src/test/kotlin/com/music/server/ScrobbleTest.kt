@@ -33,7 +33,8 @@ class ScrobbleTest {
                 val body = request.body.readUtf8()
                 if (answer == 200 && "Refused Song" in body) return MockResponse().setResponseCode(400)
                 if (answer == 200) sent += Regex("\"track_name\":\"([^\"]+)\"").findAll(body).map { it.groupValues[1] }
-                return MockResponse().setResponseCode(answer).setBody("{}")
+                // (Slow to answer, as over the internet: a listen has arrived before the server knows it has.)
+                return MockResponse().setResponseCode(answer).setBody("{}").setHeadersDelay(200, java.util.concurrent.TimeUnit.MILLISECONDS)
             }
         }
         start()
@@ -76,7 +77,7 @@ class ScrobbleTest {
             user.hear("Neon Tidepool", at = now - 1000)
             user.hear("Alt Nation", source = "SIRIUSXM", id = "channel:x:altnation", station = "Alt Nation")
             user.hear("Radio Song", source = "SIRIUSXM", id = "song:1", station = "Alt Nation")
-            until("both sent") { sent.size == 2 }
+            until("both sent") { sent.size == 2 && user.scrobbling().str("waiting") == "0" }
             assertEquals(listOf("Neon Tidepool", "Radio Song"), sent.toList())
 
             // Without radio.
