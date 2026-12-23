@@ -440,11 +440,20 @@ class PlaybackService : MediaLibraryService() {
                     timer.cancel()
                 }
             }
+
+            // A timer that ran out while the phone slept (the music paused) isn't for the
+            // music started the next morning.
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                val now = timer.state.value
+                if (isPlaying && now is SleepTimerState.At && System.currentTimeMillis() > now.endsAtMs) timer.cancel()
+            }
         })
         timer.state.collectLatest { state ->
             player.pauseAtEndOfMediaItems = state == SleepTimerState.EndOfSong
             if (state !is SleepTimerState.At) return@collectLatest
-            delay((state.endsAtMs - System.currentTimeMillis() - SLEEP_FADE_MS).coerceAtLeast(0))
+            // By the clock, a bit at a time: a countdown stops while the phone sleeps (music paused).
+            val fadeAt = state.endsAtMs - SLEEP_FADE_MS
+            while (System.currentTimeMillis() < fadeAt) delay((fadeAt - System.currentTimeMillis()).coerceIn(1, 5_000))
             val volume = player.volume
             try {
                 val steps = 20

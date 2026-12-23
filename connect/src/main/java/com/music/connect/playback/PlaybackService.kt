@@ -51,6 +51,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -120,6 +121,7 @@ class PlaybackService : MediaLibraryService() {
 
     private var livePoll: Job? = null
     private lateinit var dj: DjVoice
+    private var effects: AudioEffects? = null
     private var stationRefill: Job? = null
 
     override fun onCreate() {
@@ -142,6 +144,10 @@ class PlaybackService : MediaLibraryService() {
             .build()
         player.addListener(listener)
         player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioSessionIdChanged(eventTime: AnalyticsListener.EventTime, audioSessionId: Int) {
+                effects?.onSessionId(audioSessionId)
+            }
+
             override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
                 c.audioDetails.value = AudioDetails(
                     key = player.currentMediaItem?.let(MediaItems::track)?.key,
@@ -153,6 +159,12 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
         })
+        effects = AudioEffects(this) { names ->
+            // The phone's presets, for Settings to list (they're only known with a player).
+            scope.launch { if (names != c.prefs.current().equalizerPresets) c.prefs.update { it.copy(equalizerPresets = names) } }
+        }.also { it.onSessionId(player.audioSessionId) }
+        scope.launch { c.settings.distinctUntilChangedBy { it.equalizerPreset to it.bassBoost }.collect { effects?.apply(it) } }
+        scope.launch { c.sleepTimer.carryOut(player) }
         loudness.enabled = c.settings.value.levelling
         scope.launch { c.settings.collect { loudness.enabled = it.levelling } }
         // Carry on elsewhere: the orchestrator hears what's playing as it changes, when the setting
@@ -285,6 +297,8 @@ class PlaybackService : MediaLibraryService() {
         queueStore.save(player)
         scope.cancel()
         session.release()
+        effects?.release()
+        effects = null
         player.release()
         super.onDestroy()
     }

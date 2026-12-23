@@ -55,9 +55,12 @@ class Mini(private val context: Context) {
             sleepAt.value = 0
             return
         }
-        sleepAt.value = System.currentTimeMillis() + minutes * 60_000L
+        val at = System.currentTimeMillis() + minutes * 60_000L
+        sleepAt.value = at
         sleep = scope.launch {
-            delay(minutes * 60_000L)
+            // By the clock, a bit at a time: a countdown stops while the phone sleeps (with the
+            // music paused), and would stop the music late, or stop the next morning's.
+            while (System.currentTimeMillis() < at) delay((at - System.currentTimeMillis()).coerceIn(1, 5_000))
             player.pause()
             sleepAt.value = 0
         }

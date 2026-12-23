@@ -10,6 +10,7 @@ import com.music.connect.net.ServerApi
 import com.music.connect.playback.LibraryCallback
 import com.music.connect.playback.MediaItems
 import com.music.connect.playback.PlaybackService
+import com.music.connect.playback.SleepTimer
 import com.music.player.model.SourceType
 import com.music.player.model.Track
 import com.music.player.quality.StreamQuality
@@ -144,5 +145,40 @@ class PlaybackTest {
             .onGetLibraryRoot(session, auto, null)
         assertTrue(root.isDone)
         assertEquals(LibraryCallback.ROOT, root.get().value!!.mediaId)
+    }
+
+    private fun exo(): androidx.media3.exoplayer.ExoPlayer =
+        PlaybackService::class.java.getDeclaredField("player").apply { isAccessible = true }.get(service.get()) as androidx.media3.exoplayer.ExoPlayer
+
+    @Test
+    fun `the sleep timer fades the music out, pauses it, and leaves the volume as it was`() {
+        val player = exo()
+        player.playWhenReady = true
+        c.sleepTimer.stopAt(System.currentTimeMillis() + SleepTimer.FADE_MS + 300)
+        waitFor("the fade") { player.volume in 0.1f..0.9f }
+        assertTrue(player.playWhenReady)
+        waitFor("the pause", 30_000) { !player.playWhenReady }
+        waitFor("the volume back") { player.volume == 1f }
+        assertEquals(null, c.sleepTimer.state.value)
+    }
+
+    @Test
+    fun `turning the sleep timer off as it fades brings the music back`() {
+        val player = exo()
+        player.playWhenReady = true
+        c.sleepTimer.stopAt(System.currentTimeMillis() + SleepTimer.FADE_MS)
+        waitFor("the fade") { player.volume < 0.8f }
+        c.sleepTimer.cancel()
+        waitFor("the volume back") { player.volume == 1f }
+        assertTrue(player.playWhenReady)
+    }
+
+    @Test
+    fun `the end of the song is where the player stops, when asked, and only then`() {
+        val player = exo()
+        c.sleepTimer.stopAtEndOfSong()
+        waitFor("the player told") { player.pauseAtEndOfMediaItems }
+        c.sleepTimer.cancel()
+        waitFor("the player told") { !player.pauseAtEndOfMediaItems }
     }
 }

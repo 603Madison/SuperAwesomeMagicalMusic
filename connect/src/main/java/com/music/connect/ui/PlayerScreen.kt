@@ -53,7 +53,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,9 +67,9 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import com.music.connect.net.LyricsView
 import com.music.connect.playback.MediaItems
+import com.music.connect.playback.SleepTimer
+import com.music.connect.playback.SleepTimerState
 import com.music.connect.ui.theme.SiteRose
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -130,7 +129,7 @@ fun PlayerScreen(onClose: () -> Unit) {
                 }
                 if (nowSong != null) IconButton(onClick = { addTo = true }) { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist") }
                 DevicesButton()
-                SleepTimerButton()
+                SleepTimerButton(track.isLive)
                 IconButton(onClick = { info = true }) { Icon(Icons.Outlined.Info, "Details") }
             }
         }
@@ -308,29 +307,27 @@ private fun Lyrics(track: com.music.connect.net.ApiTrack?, positionMs: Long) {
     }
 }
 
-/** Stops playback after a while (fading out over the last few seconds). */
+/** Stops playback after a while (fading out over the last few seconds) or when the song ends; the playback service does it. */
 @Composable
-private fun SleepTimerButton() {
-    val player = LocalPlayer.current
-    val scope = rememberCoroutineScope()
+private fun SleepTimerButton(live: Boolean) {
+    val timer = appContainer().sleepTimer
+    val state by timer.state.collectAsState()
     var open by remember { mutableStateOf(false) }
-    var job by remember { mutableStateOf<Job?>(null) }
-    var left by remember { mutableFloatStateOf(0f) }
     IconButton(onClick = { open = true }) {
-        Icon(Icons.Rounded.Bedtime, "Sleep timer", tint = if (job?.isActive == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Rounded.Bedtime, if (state != null) "Sleep timer (on)" else "Sleep timer", tint = if (state != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
     DropdownMenu(open, onDismissRequest = { open = false }) {
-        listOf(15, 30, 45, 60, 90).forEach { minutes ->
-            DropdownMenuItem(text = { Text("In $minutes minutes") }, onClick = {
-                open = false
-                job?.cancel()
-                job = scope.launch {
-                    left = minutes.toFloat()
-                    delay(minutes * 60_000L)
-                    if (player.state.value.playing) player.toggle()
-                }
-            })
+        when (val now = state) {
+            is SleepTimerState.At -> DropdownMenuItem(
+                text = { Text("Stops at ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(now.endsAtMs))}") }, onClick = {}, enabled = false,
+            )
+            SleepTimerState.EndOfSong -> DropdownMenuItem(text = { Text("Stops when this song ends") }, onClick = {}, enabled = false)
+            null -> Unit
         }
-        if (job?.isActive == true) DropdownMenuItem(text = { Text("Turn off the sleep timer") }, onClick = { open = false; job?.cancel(); job = null })
+        SleepTimer.CHOICES_MINUTES.forEach { minutes ->
+            DropdownMenuItem(text = { Text("In $minutes minutes") }, onClick = { open = false; timer.stopIn(minutes) })
+        }
+        if (!live) DropdownMenuItem(text = { Text("At the end of this song") }, onClick = { open = false; timer.stopAtEndOfSong() })
+        if (state != null) DropdownMenuItem(text = { Text("Turn off the sleep timer") }, onClick = { open = false; timer.cancel() })
     }
 }

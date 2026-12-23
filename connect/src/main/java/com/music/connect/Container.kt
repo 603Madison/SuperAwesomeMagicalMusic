@@ -79,6 +79,8 @@ class Container(val context: Context) {
         // A card going in or out: what's on it is there or not, and downloads waiting for it go on.
         storage.watch { downloads.storageChanged() }
     }
+    /** When the music should stop; the playback service carries it out. */
+    val sleepTimer = com.music.connect.playback.SleepTimer()
     val smart = com.music.connect.data.SmartDownloads(downloads, api, prefs, storage)
     val signIn = com.music.connect.net.SignIn(context, api, prefs)
 

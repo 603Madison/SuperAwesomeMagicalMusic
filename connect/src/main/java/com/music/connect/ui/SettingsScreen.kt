@@ -112,6 +112,8 @@ fun SettingsScreen() {
             ToggleRow("The DJ talks", "On your own stations (Radio, Made for you), the DJ introduces songs and gives the time, over the music. Off: what it says is only shown.", settings.djVoice) { v -> update { it.copy(djVoice = v) } }
         }
 
+        Panel("Sound") { SoundSettings(settings) }
+
         Panel("Downloads") {
             QualityChoice("Download quality", settings.kbpsDownload, false) { k -> update { it.copy(kbpsDownload = k) } }
             ToggleRow("Only on Wi-Fi", "Downloads wait for Wi-Fi or another unmetered network.", settings.downloadOnWifiOnly) { v -> update { it.copy(downloadOnWifiOnly = v) } }

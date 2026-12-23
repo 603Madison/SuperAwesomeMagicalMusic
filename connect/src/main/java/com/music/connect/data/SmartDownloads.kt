@@ -78,7 +78,9 @@ class SmartDownloads(
         val smart = rows.values.filter { it.origin != null }
         val estimate = SmartPlan.estimate(settings.kbpsDownload, smart.filter { it.state == DownloadRow.STATE_DONE })
         val limit = if (settings.smartLimitMb <= 0) Long.MAX_VALUE else settings.smartLimitMb * MB
-        var used = smart.filter { it.state == DownloadRow.STATE_DONE }.sumOf { it.bytes } + smart.count { it.state == DownloadRow.STATE_QUEUED } * estimate
+        // Songs that left the lineup are due to be let go (the stalest first, when room is short): they don't take a new song's place.
+        val current = smart.filter { it.key in wantedKeys }
+        var used = current.filter { it.state == DownloadRow.STATE_DONE }.sumOf { it.bytes } + current.count { it.state == DownloadRow.STATE_QUEUED } * estimate
         val volume = storage.volume(settings.downloadStorage)
         var free = volume?.freeBytes
 
@@ -86,8 +88,8 @@ class SmartDownloads(
         var noRoom = 0
         for (want in wanted) {
             val row = rows[want.track.key]
-            // Kept already (by the person, or earlier), or failed lately: not asked for again yet.
-            if (row != null && !(row.state == DownloadRow.STATE_FAILED && now - row.updatedAt > RETRY_FAILED_MS)) continue
+            // Kept already, or the person's own (never touched, failed or not), or failed lately: not asked for again yet.
+            if (row != null && (row.origin == null || !(row.state == DownloadRow.STATE_FAILED && now - row.updatedAt > RETRY_FAILED_MS))) continue
             val fits = used + estimate <= limit && (free == null || free - estimate >= RESERVE)
             if (!fits) {
                 noRoom++

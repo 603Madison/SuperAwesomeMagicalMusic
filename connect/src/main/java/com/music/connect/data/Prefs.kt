@@ -47,6 +47,12 @@ data class Settings(
     /** Songs the person took off the phone themselves: smart downloads don't put them back. */
     val smartDismissed: List<String> = emptyList(),
     val levelling: Boolean = true,
+    /** The phone's equalizer preset to use (its index in [equalizerPresets]), or -1 for none. */
+    val equalizerPreset: Int = -1,
+    /** The phone's equalizer presets, as the player last read them. */
+    val equalizerPresets: List<String> = emptyList(),
+    /** How strong the bass boost is, 0 (off) to 1000. */
+    val bassBoost: Int = 0,
     /** The DJ on the person's own stations speaks (otherwise its words are only shown). */
     val djVoice: Boolean = true,
     /** Finds MusicCast and Sonos speakers on the Wi-Fi, and lets the person's devices play on them. */
@@ -135,6 +141,9 @@ class Prefs(private val context: Context) {
         prefs[SMART_LAST_AT] = next.smartLastAt
         prefs[SMART_DISMISSED] = next.smartDismissed.joinToString("\n")
         prefs[LEVELLING] = next.levelling
+        prefs[EQ_PRESET] = next.equalizerPreset
+        prefs[EQ_PRESETS] = next.equalizerPresets.joinToString("\n")
+        prefs[BASS_BOOST] = next.bassBoost
         prefs[DJ_VOICE] = next.djVoice
         prefs[SPEAKERS] = next.speakers
         prefs[SPEAKER_ADDRESSES] = next.speakerAddresses.joinToString("\n")
@@ -164,6 +173,9 @@ class Prefs(private val context: Context) {
         smartLastAt = prefs[SMART_LAST_AT] ?: 0,
         smartDismissed = prefs[SMART_DISMISSED].orEmpty().lines().filter { it.isNotBlank() },
         levelling = prefs[LEVELLING] ?: true,
+        equalizerPreset = prefs[EQ_PRESET] ?: -1,
+        equalizerPresets = prefs[EQ_PRESETS].orEmpty().lines().filter { it.isNotBlank() },
+        bassBoost = prefs[BASS_BOOST] ?: 0,
         djVoice = prefs[DJ_VOICE] ?: true,
         speakers = prefs[SPEAKERS] ?: true,
         speakerAddresses = prefs[SPEAKER_ADDRESSES].orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() },
@@ -193,6 +205,9 @@ class Prefs(private val context: Context) {
         val SMART_LAST_AT = longPreferencesKey("smart_last_at")
         val SMART_DISMISSED = stringPreferencesKey("smart_dismissed")
         val LEVELLING = booleanPreferencesKey("levelling")
+        val EQ_PRESET = intPreferencesKey("equalizer_preset")
+        val EQ_PRESETS = stringPreferencesKey("equalizer_presets")
+        val BASS_BOOST = intPreferencesKey("bass_boost")
         val DJ_VOICE = booleanPreferencesKey("dj_voice")
         val SPEAKERS = booleanPreferencesKey("speakers")
         val SPEAKER_ADDRESSES = stringPreferencesKey("speaker_addresses")
