@@ -130,6 +130,9 @@ interface LidarrRequestDao {
     suspend fun delete(key: String)
 }
 
+/** A downloaded song, and its file. */
+data class CompletedDownload(val trackKey: String, val filePath: String)
+
 @Dao
 interface DownloadDao {
     @Query(
@@ -160,8 +163,8 @@ interface DownloadDao {
     )
     suspend fun searchCompleted(query: String): List<DownloadEntity>
 
-    @Query("SELECT trackKey FROM downloads WHERE status = 'COMPLETED'")
-    fun observeCompletedKeys(): Flow<List<String>>
+    @Query("SELECT trackKey, filePath FROM downloads WHERE status = 'COMPLETED' AND filePath IS NOT NULL")
+    fun observeCompleted(): Flow<List<CompletedDownload>>
 
     @Upsert
     suspend fun upsert(download: DownloadEntity)

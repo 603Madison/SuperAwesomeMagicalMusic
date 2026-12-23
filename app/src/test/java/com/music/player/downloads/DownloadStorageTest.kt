@@ -6,6 +6,7 @@ import com.music.player.data.DownloadEntity
 import com.music.player.data.DownloadStatus
 import com.music.player.model.SourceType
 import com.music.player.model.Track
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -83,6 +84,27 @@ class DownloadStorageTest {
             assertEquals("flac", target.extension)
         } finally {
             container.settings.setDownloads(before)
+        }
+    }
+
+    @Test
+    fun `songs on a card aren't shown as downloaded while it's out`() = runBlocking {
+        val root = java.nio.file.Files.createTempDirectory("card").toFile()
+        var cardIn = true
+        val storage = DownloadStorage(context, removable = { if (cardIn) listOf(DownloadStorage.Removable(root, "sd:ABCD-1234", "SD card")) else emptyList() })
+        val repo = DownloadRepository(context, dao, container.settings, storage)
+        val file = File(storage.volume("sd:ABCD-1234")!!.folder, "song.flac").apply { writeText("x") }
+        dao.upsert(DownloadEntity(song.key, song, DownloadStatus.COMPLETED, 1f, file.path, 1, createdAt = 0))
+        try {
+            assertTrue(song.key in repo.completedKeys.first())
+            cardIn = false
+            repo.resumeQueued()
+            assertTrue(song.key !in repo.completedKeys.first())
+            cardIn = true
+            repo.resumeQueued()
+            assertTrue(song.key in repo.completedKeys.first())
+        } finally {
+            dao.delete(song.key)
         }
     }
 }

@@ -20,7 +20,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -33,7 +36,15 @@ class DownloadRepository(
     private val storage: DownloadStorage = DownloadStorage(context),
 ) {
     val downloads: Flow<List<DownloadEntity>> = dao.observeAll()
-    val completedKeys: Flow<Set<String>> = dao.observeCompletedKeys().map { it.toSet() }
+
+    /** Counts the times an SD card went in or out. */
+    private val cards = MutableStateFlow(0)
+
+    /** The songs that can play from their download now: not ones on an SD card that's out. */
+    val completedKeys: Flow<Set<String>> = combine(dao.observeCompleted(), cards) { songs, _ ->
+        val folders = storage.folders().map { it.path }.toSet()
+        songs.filter { it.filePath.substringBeforeLast('/') in folders }.map { it.trackKey }.toSet()
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     /** Songs being moved between storages (done of total), or null. */
     val moving = MutableStateFlow<Pair<Int, Int>?>(null)
@@ -44,6 +55,7 @@ class DownloadRepository(
 
     /** Calls this when a card goes in: downloads that waited for it go on. */
     suspend fun resumeQueued() {
+        cards.update { it + 1 }
         val constraints = constraints()
         dao.all().filter { it.status == DownloadStatus.QUEUED }.forEach { schedule(it.trackKey, upgrade = false, constraints, ExistingWorkPolicy.REPLACE) }
     }
