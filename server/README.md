@@ -196,6 +196,8 @@ Environment variables (all optional):
 | `SAMM_ADMIN_PASSWORD` | generated | Its first password. |
 | `SAMM_MAX_TRANSCODES` | `4` | Songs converted at once. |
 | `SAMM_PRELOAD_WORKERS` | 4 per processor (4 to 64) | Songs looked up at once ahead of being played: the next three in everyone's queue are found early so they start at once. `0` turns this off. |
+| `SAMM_BACKUPS` | `7` | How many nightly copies of the database are kept, in `backups` in the data folder. `0` makes none. |
+| `SAMM_MAX_STATIONS` | `8` | People's own stations on the air at once, for everyone together (each uses an ffmpeg while someone listens). |
 | `SAMM_LOCAL_SOURCES` | `false` | Lets everyone's own sources (not just admins') be on the server's own machine (`localhost`). Off, nobody else can point the server at what listens only there. |
 | `SAMM_SPEAKER_URL` | worked out | The server's address as Sonos speakers and Music Assistant reach it, e.g. `http://192.168.1.10:8080`, when it's in a container with its own network (see [Sonos and Music Assistant](#sonos-and-music-assistant)). A source's own setting comes first. |
 | `SAMM_OIDC_ISSUER`, `SAMM_OIDC_CLIENT_ID`, `SAMM_OIDC_CLIENT_SECRET`, `SAMM_OIDC_USER_GROUP`, `SAMM_OIDC_ADMIN_GROUP`, `SAMM_OIDC_BUTTON_LABEL`, `SAMM_OIDC_SCOPES`, `SAMM_LOCAL_LOGIN` | | Single sign-on and password sign-in, if you'd rather configure them here. They're applied at every start, over the admin page. |
@@ -249,6 +251,11 @@ location / {
 - **Lost the admin password?**
   `docker exec superawesomemagicalmusic /opt/samm/bin/samm-server reset-admin-password` prints a
   new one (or give it one: `… reset-admin-password 'new password'`).
+- The database (accounts, playlists, listening history, sources) is copied every night to `backups`
+  in the data folder, the latest seven kept; `… samm-server backup` makes one now. To go back to one,
+  stop the server, put the copy in place of `samm.db`, delete `samm.db-wal` and `samm.db-shm`, and
+  start it. The copies are on the same disk, so copy them somewhere else too, **with `secret.key`**:
+  the sources' passwords can't be read without it.
 
 ## Claude connector (MCP)
 

@@ -108,7 +108,7 @@ class PersonalRadio(private val services: Services) {
             zone?.let { running.zone = it }
             return@withPermit running
         }
-        if (transmitters.values.count { it.isRunning } >= MAX_ON_AIR) {
+        if (transmitters.values.count { it.isRunning } >= services.config.maxStations) {
             throw ApiError(io.ktor.http.HttpStatusCode.ServiceUnavailable, "Too many stations are on the air right now; try again in a minute")
         }
         if (taste(user).isEmpty) throw ApiError.notFound("Listen to some music first: your stations are made from what you play")
@@ -317,7 +317,6 @@ class PersonalRadio(private val services: Services) {
         private const val TAG = "Radio"
         /** A station nobody's listening to stays on this long (for a quick reconnect), then goes off: it fetches nothing once off. */
         private const val IDLE_OFF_MS = 20_000L
-        private const val MAX_ON_AIR = 8
         private const val TASTE_MS = 10 * 60_000L
         private const val DISCOVERY_MS = 12 * 60 * 60_000L
         private const val YEAR_MS = 365 * Taste.DAY_MS

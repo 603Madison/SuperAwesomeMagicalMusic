@@ -17,7 +17,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
-import java.io.File
+import java.io.IOException
 
 /**
  * Every song in each library (Jellyfin, a Subsonic server), so "is this song in the library?" is
@@ -87,6 +87,8 @@ class LibraryIndex(
             )
         }
     }
+
+    fun close() = db.close()
 
     /** Keeps the indexes up to date in the background. */
     fun start() {
@@ -178,6 +180,10 @@ class LibraryIndex(
         }
         val started = clock()
         val count = keep(library) { cursor -> music.songs(cursor) } ?: 0
+        if (count == 0 && songCount(library.id) > 0) {
+            // A library starting up, or rebuilding, may answer with nothing: not taken at its word.
+            throw IOException("it listed no songs at all; keeping the ones known for now")
+        }
         db.tx {
             // Songs not seen this time have gone from the library.
             update("DELETE FROM songs WHERE source_id = ? AND seen_at < ?", library.id, started)
@@ -229,6 +235,8 @@ class LibraryIndex(
         }
         return count
     }
+
+    private suspend fun songCount(id: String): Long = db.tx { long("SELECT COUNT(*) FROM songs WHERE source_id = ?", id) }
 
     private suspend fun state(id: String): State? = db.tx {
         one("SELECT * FROM libraries WHERE source_id = ?", id) { State(it.long("version"), it.long("full_at"), it.long("checked_at")) }

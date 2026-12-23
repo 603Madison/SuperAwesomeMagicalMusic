@@ -12,9 +12,10 @@ import java.sql.Types
 /**
  * The server's SQLite database. One connection, used by one coroutine at a time: a homelab
  * server has a handful of users, SQLite answers in microseconds, and a single writer can't hit
- * SQLite's lock errors.
+ * SQLite's lock errors. Reads that may be long (a year of someone's listening) go through [read],
+ * on a connection of their own, so they don't hold up everyone else's requests.
  */
-class Database(url: String) : AutoCloseable {
+class Database(private val url: String) : AutoCloseable {
     private val connection: Connection = DriverManager.getConnection(url).apply {
         createStatement().use { statement ->
             statement.execute("PRAGMA foreign_keys = ON")
@@ -45,7 +46,39 @@ class Database(url: String) : AutoCloseable {
         }
     }
 
-    override fun close() = connection.close()
+    /** Only reads. An in-memory database is its connection's own, so it has none of these. */
+    private val reader: Connection? by lazy {
+        if (url.contains(":memory:")) return@lazy null
+        DriverManager.getConnection(url).apply {
+            createStatement().use {
+                it.execute("PRAGMA busy_timeout = 5000")
+                it.execute("PRAGMA query_only = ON")
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val readDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+    /** Runs [block], which only reads, beside whatever [tx] is doing (it sees everything saved before it started). */
+    suspend fun <T> read(block: Tx.() -> T): T {
+        val connection = withContext(readDispatcher) { reader } ?: return tx(block)
+        return withContext(readDispatcher) { synchronized(connection) { Tx(connection).block() } }
+    }
+
+    /** Writes a whole, tidy copy of the database to [file] (which mustn't exist), while it's in use. */
+    suspend fun copyTo(file: java.io.File) = withContext(Dispatchers.IO) {
+        check(!url.contains(":memory:")) { "Only a database kept in a file can be copied" }
+        DriverManager.getConnection(url).use { own ->
+            own.createStatement().use { it.execute("PRAGMA busy_timeout = 30000") }
+            own.prepareStatement("VACUUM INTO ?").use { it.setString(1, file.path); it.execute() }
+        }
+    }
+
+    override fun close() {
+        if (!url.contains(":memory:")) synchronized(reader!!) { reader!!.close() }
+        synchronized(connection) { connection.close() }
+    }
 
     companion object {
         fun file(path: String) = Database("jdbc:sqlite:$path")

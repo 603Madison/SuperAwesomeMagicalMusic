@@ -15,12 +15,16 @@ data class Listen(val track: ApiTrack, val playedAt: Long, val listenedMs: Long 
 
 /** What each person has listened to, newest first; kept to the latest [MAX_PER_USER] (years of it, for Wrapped). */
 class HistoryStore(private val db: Database) {
+    /** Keeps [listens]. One sent again (its answer was lost on the way to a phone) is only kept once. */
     suspend fun add(userId: String, listens: List<Listen>) = db.tx {
         listens.forEach { listen ->
+            val track = PlaylistStore.TrackJson.encodeToString(ApiTrack.serializer(), listen.track)
+            val known = one("SELECT 1 FROM history WHERE user_id = ? AND played_at = ? AND track = ? LIMIT 1", userId, listen.playedAt, track) { true }
+            if (known == true) return@forEach
             update(
                 "INSERT INTO history (user_id, track, played_at, listened_ms, client, station) VALUES (?, ?, ?, ?, ?, ?)",
                 userId,
-                PlaylistStore.TrackJson.encodeToString(ApiTrack.serializer(), listen.track),
+                track,
                 listen.playedAt,
                 listen.listenedMs.coerceAtLeast(0),
                 listen.client.take(60),
@@ -34,7 +38,7 @@ class HistoryStore(private val db: Database) {
         )
     }
 
-    suspend fun list(userId: String, limit: Int = 100, before: Long? = null): List<Listen> = db.tx {
+    suspend fun list(userId: String, limit: Int = 100, before: Long? = null): List<Listen> = db.read {
         query(
             "SELECT * FROM history WHERE user_id = ? AND played_at < ? ORDER BY played_at DESC LIMIT ?",
             userId, before ?: Long.MAX_VALUE, limit.coerceIn(1, 500),
@@ -42,12 +46,12 @@ class HistoryStore(private val db: Database) {
     }
 
     /** Every listen from [from] (inclusive) to [to] (exclusive), oldest first. */
-    suspend fun between(userId: String, from: Long, to: Long): List<Listen> = db.tx {
+    suspend fun between(userId: String, from: Long, to: Long): List<Listen> = db.read {
         query("SELECT * FROM history WHERE user_id = ? AND played_at >= ? AND played_at < ? ORDER BY played_at", userId, from, to) { it.listen() }
     }
 
     /** When the first listen kept was, if there is one. */
-    suspend fun first(userId: String): Long? = db.tx {
+    suspend fun first(userId: String): Long? = db.read {
         one("SELECT MIN(played_at) AS first FROM history WHERE user_id = ?", userId) { it.longOrNull("first") }
     }
 

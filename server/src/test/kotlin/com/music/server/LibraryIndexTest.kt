@@ -134,4 +134,28 @@ class LibraryIndexTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `a library that suddenly lists nothing doesn't empty its index`() = runBlocking {
+        val server = jellyfin()
+        try {
+            var now = System.currentTimeMillis()
+            val services = testServices(clock = { now })
+            val library = services.sources.create(
+                ownerId = null, kind = SourceKind.JELLYFIN, name = "Home",
+                settings = buildJsonObject { put("serverUrl", server.url("/").toString().trimEnd('/')); put("username", "u"); put("userId", "u1") },
+                secrets = buildJsonObject { put("accessToken", "t") },
+            )
+            services.libraryIndex.refreshAll()
+            assertEquals(5, services.libraryIndex.sizes()[library.id])
+            // A day on, Jellyfin is starting up again, and says it has nothing.
+            titles.clear()
+            now += 25L * 60 * 60 * 1000
+            services.libraryIndex.refreshAll()
+            assertEquals(5, services.libraryIndex.sizes()[library.id])
+            assertTrue(services.libraryIndex.lookUp(library, fromYouTube("Paper Lanterns")) is LibraryIndex.Answer.Found)
+        } finally {
+            server.shutdown()
+        }
+    }
 }

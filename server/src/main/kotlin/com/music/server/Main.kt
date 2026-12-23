@@ -17,9 +17,15 @@ fun main(args: Array<String>) {
             println("The break-glass admin $username now has the password: $password")
             services.close()
         }
+        "backup" -> {
+            // A copy of the database now, before an update say: `samm-server backup` (the server may be running).
+            val services = Services.open(config)
+            println("Backed up to ${runBlocking { services.backups.make() }}")
+            services.close()
+        }
         "version", "--version" -> println(Services.version)
         else -> {
-            System.err.println("Usage: samm-server [serve | reset-admin-password [password] | version]")
+            System.err.println("Usage: samm-server [serve | reset-admin-password [password] | backup | version]")
             exitProcess(2)
         }
     }
@@ -36,6 +42,7 @@ private fun serve(config: ServerConfig) {
     // Every library song, kept in memory: finding a song's library copy is instant.
     services.libraryIndex.start()
     services.preloader.start()
+    services.backups.start(services.scope)
     // Sonos speakers and Music Assistant players join people's devices.
     services.speakers.start()
     log.info("SuperAwesomeMagicalMusic server {} listening on {}:{}, data in {}", Services.version, config.host, config.port, config.dataDir)

@@ -5,6 +5,7 @@ import com.music.server.mcp.mcpRoutes
 import com.music.server.listen.listenRoutes
 import com.music.server.lite.liteRoutes
 import com.music.server.radio.radioRoutes
+import io.ktor.server.plugins.contentnegotiation.ContentTypeWithQuality
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.pingPeriod
 import io.ktor.server.websocket.timeout
@@ -59,7 +60,16 @@ private val log = LoggerFactory.getLogger("samm")
 
 /** The server's web app: the API under /api, and the web player everywhere else. */
 fun Application.module(services: Services) {
-    install(ContentNegotiation) { json(ApiJson) }
+    install(ContentNegotiation) {
+        json(ApiJson)
+        // JSON is what the API speaks, whatever a client says it takes: otherwise an error for one
+        // that asked for a picture or an event stream turns into 406, hiding what it was (Claude's
+        // connector asks for a stream first, takes 405 to mean there's none, and gives up on 406).
+        accept { _, wanted ->
+            if (wanted.any { ContentType.Application.Json.match(it.contentType) }) wanted
+            else wanted + ContentTypeWithQuality(ContentType.Application.Json, 0.001)
+        }
+    }
     install(WebSockets) {
         pingPeriod = 25.seconds
         timeout = 60.seconds

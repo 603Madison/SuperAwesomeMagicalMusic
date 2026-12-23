@@ -149,4 +149,16 @@ class McpTest {
         assertTrue(only, "403" in only && "unrelated" !in only)
     }
 
+
+    @Test
+    fun `a client asking for an event stream is told there's none, not that its request won't do`() = serverTest { _ ->
+        val client = createClient {}
+        for (path in listOf("/mcp", "/mcp/some-link")) {
+            assertEquals(HttpStatusCode.MethodNotAllowed, client.get(path) { header("Accept", "text/event-stream") }.status)
+        }
+        // Whatever a client says it takes, an error is the error it is (a picture that isn't there, say).
+        assertEquals(HttpStatusCode.NotFound, client.get("/.well-known/oauth-protected-resource") { header("Accept", "text/html") }.status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/nothing-here") { header("Accept", "image/webp") }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/playlists") { header("Accept", "image/webp") }.status)
+    }
 }

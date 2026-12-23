@@ -59,6 +59,8 @@ class Services(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /** When the server started, for the connector's status. */
     val startedAt = clock()
+    /** Nightly copies of the database, in the data folder. */
+    val backups = com.music.server.db.Backups(db, java.io.File(config.dataDir, "backups"), config.backups, clock)
     val users = UserStore(db, passwords, clock)
     val sessions = SessionStore(db, clock)
     val settings = SettingsStore(db, box)
@@ -142,6 +144,7 @@ class Services(
         speakers.close()
         tunerRadio.close()
         scope.cancel()
+        libraryIndex.close()
         db.close()
     }
 
