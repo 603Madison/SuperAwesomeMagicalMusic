@@ -2,6 +2,7 @@ package com.music.connect.playback
 
 import androidx.media3.common.Player
 import com.music.connect.net.ApiJson
+import com.music.connect.net.ApiTrack
 import kotlinx.serialization.Serializable
 import java.io.File
 
@@ -23,6 +24,9 @@ class QueueStore(folder: File) {
     }
 
     fun load(): Saved? = runCatching { ApiJson.decodeFromString(Saved.serializer(), file.readText()) }.getOrNull()?.takeIf { it.ids.isNotEmpty() }
+
+    /** The song playback would carry on with. */
+    fun current(): ApiTrack? = load()?.let { it.ids.getOrNull(it.index) }?.let(MediaItems::track)
 
     private companion object {
         const val MAX = 2_000

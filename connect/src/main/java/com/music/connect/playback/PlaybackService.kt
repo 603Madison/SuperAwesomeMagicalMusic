@@ -3,10 +3,13 @@ package com.music.connect.playback
 import android.app.PendingIntent
 import android.content.Intent
 import android.media.AudioManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.scale
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -40,6 +43,8 @@ import com.music.connect.orchestrator.PlayingActivity
 import com.music.connect.net.ApiTrack
 import com.music.connect.net.ConnectCommand
 import com.music.connect.net.PlayState
+import com.music.connect.widget.NowPlayingWidget
+import com.music.connect.widget.WidgetState
 import com.music.player.model.SourceType
 import com.music.player.quality.NetworkClass
 import com.music.player.quality.StreamQuality
@@ -190,6 +195,7 @@ class PlaybackService : MediaLibraryService() {
             override fun onEvents(player: Player, events: Player.Events) {
                 reportState()
                 sayPlaying()
+                updateWidget()
             }
         })
         scope.launch { c.devices.commands.collect(::obey) }
@@ -294,7 +300,9 @@ class PlaybackService : MediaLibraryService() {
         c.playing.stopped()
         c.devices.stop()
         endListen()
-        queueStore.save(player)
+        // Only what this service played: one started just to be browsed (by a car) keeps the queue saved before.
+        if (hadQueue) queueStore.save(player)
+        NowPlayingWidget.showStopped(this)
         scope.cancel()
         session.release()
         effects?.release()
@@ -441,6 +449,12 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** Songs that failed since one last played. */
+    private var failures = 0
+
+    /** Whether anything has been in the queue since this service started. */
+    private var hadQueue = false
+
     private val gains = ConcurrentHashMap<String, Float>()
 
     /** The playing song's key, set on the player's thread for other threads to read. */
@@ -460,6 +474,7 @@ class PlaybackService : MediaLibraryService() {
             val track = mediaItem?.let(MediaItems::track)
             currentKey = track?.key
             if (track == null) return
+            hadQueue = true
             listening = track
             startedAt = System.currentTimeMillis()
             listenedMs = 0
@@ -491,6 +506,7 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
             if (isPlaying) {
+                failures = 0
                 playingSince = SystemClock.elapsedRealtime()
             } else if (playingSince > 0) {
                 listenedMs += SystemClock.elapsedRealtime() - playingSince
@@ -514,7 +530,8 @@ class PlaybackService : MediaLibraryService() {
             val cause = generateSequence(error as Throwable) { it.cause }.firstOrNull { it is IOException }
             c.tell(cause?.message?.takeIf { it.isNotBlank() } ?: "Couldn't play \"${track?.title ?: "this"}\"")
             // Skip what can't be played, as the Standalone app does.
-            if (player.hasNextMediaItem()) {
+            // Several in a row that can't be: it's the connection, not the songs, so the queue stays put.
+            if (++failures < MAX_FAILURES && player.hasNextMediaItem()) {
                 player.seekToNextMediaItem()
                 player.prepare()
                 player.play()
@@ -757,7 +774,44 @@ class PlaybackService : MediaLibraryService() {
             if (MediaItems.isLiveRadioStream(loadErrorInfo.loadEventInfo.dataSpec.uri)) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
     }
 
+    private var widgetArtwork: Pair<Uri, Bitmap?>? = null
+    private var widgetShown: WidgetState? = null
+
+    /** Shows what's playing on the home-screen widget, if one is placed. */
+    private fun updateWidget() {
+        if (player.currentMediaItem == null || !NowPlayingWidget.hasWidgets(this)) return
+        val metadata = player.mediaMetadata
+        val uri = metadata.artworkUri
+        val known = widgetArtwork?.takeIf { it.first == uri }
+        val state = WidgetState(metadata.title?.toString(), metadata.artist?.toString(), player.isPlaying, known?.second)
+        if (state != widgetShown) {
+            widgetShown = state
+            NowPlayingWidget.update(this, state)
+        }
+        if (uri == null || known != null) return
+        // The cover follows once it's loaded; asked for once.
+        widgetArtwork = uri to null
+        val loading = session.bitmapLoader.loadBitmap(uri)
+        loading.addListener({
+            val bitmap = runCatching { loading.get() }.getOrNull()?.let(::forWidget) ?: return@addListener
+            if (widgetArtwork?.first != uri) return@addListener
+            widgetArtwork = uri to bitmap
+            updateWidget()
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    /** Small enough for a widget (it's sent to the launcher, which limits its size). */
+    private fun forWidget(bitmap: Bitmap): Bitmap {
+        val scale = WIDGET_ART_PX.toFloat() / maxOf(bitmap.width, bitmap.height)
+        if (scale >= 1) return bitmap
+        return bitmap.scale((bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1))
+    }
+
     private companion object {
+        const val WIDGET_ART_PX = 192
+
+        /** Songs in a row that may fail before the player stops trying the next one. */
+        const val MAX_FAILURES = 4
         /** How long one of the person's own stations stays connected while paused. */
         const val LET_GO_MS = 15_000L
 

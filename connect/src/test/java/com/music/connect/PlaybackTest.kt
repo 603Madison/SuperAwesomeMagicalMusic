@@ -181,4 +181,44 @@ class PlaybackTest {
         c.sleepTimer.cancel()
         waitFor("the player told") { !player.pauseAtEndOfMediaItems }
     }
+
+    @Test
+    fun `the widget shows what's playing, and after a restart what play would carry on`() {
+        val context = RuntimeEnvironment.getApplication()
+        val manager = android.appwidget.AppWidgetManager.getInstance(context)
+        val id = shadowOf(manager).createWidget(com.music.connect.widget.NowPlayingWidget::class.java, R.layout.widget_now_playing)
+        fun shown() = shadowOf(manager).getViewFor(id).findViewById<android.widget.TextView>(R.id.widget_title).text.toString()
+        val song = ApiTrack(SourceType.JELLYFIN, "1", "Neon Tidepool", "Velvet Satellites", via = "j")
+        exo().setMediaItem(MediaItems.playable(song, server.base) { null })
+        waitFor("the widget to show it") { shown() == "Neon Tidepool" }
+        com.music.connect.playback.QueueStore(context.filesDir).save(exo())
+        assertEquals("Neon Tidepool", com.music.connect.playback.QueueStore(context.filesDir).current()?.title)
+    }
+
+    @Test
+    fun `with the server gone, the queue isn't run through to its end`() {
+        server.close()
+        val songs = (1..12).map { ApiTrack(SourceType.JELLYFIN, "gone$it", "Song $it", "Someone", via = "j") }
+        val player = exo()
+        player.setMediaItems(songs.map { MediaItems.playable(it, server.base) { null } })
+        player.prepare()
+        player.play()
+        waitFor("it to give up", 60_000) { player.playerError != null && player.currentMediaItemIndex == 3 }
+        val until = System.currentTimeMillis() + 1_500
+        while (System.currentTimeMillis() < until) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)); Thread.sleep(10) }
+        assertEquals(3, player.currentMediaItemIndex)
+    }
+
+    @Test
+    fun `a service that played nothing keeps the queue saved before it`() {
+        val store = com.music.connect.playback.QueueStore(RuntimeEnvironment.getApplication().filesDir)
+        val song = ApiTrack(SourceType.JELLYFIN, "1", "Neon Tidepool", "Velvet Satellites", via = "j")
+        exo().setMediaItem(MediaItems.playable(song, server.base) { null })
+        waitFor("it to be saved") { store.current() != null }
+        service.destroy()
+        service = Robolectric.buildService(PlaybackService::class.java).create()
+        service.destroy()
+        assertEquals("Neon Tidepool", store.current()?.title)
+        service = Robolectric.buildService(PlaybackService::class.java).create()
+    }
 }
