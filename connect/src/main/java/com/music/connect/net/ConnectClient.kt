@@ -203,13 +203,15 @@ class ConnectClient(
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val message = runCatching { ApiJson.decodeFromString(Inbound.serializer(), text) }.getOrNull() ?: return
-                when (message.type) {
-                    "devices" -> {
+                // A connection already replaced has nothing new to say.
+                synchronized(this@ConnectClient) {
+                    if (socket !== webSocket) return
+                    if (message.type == "devices") {
                         receivedAt = android.os.SystemClock.elapsedRealtime()
                         _devices.value = message.devices.orEmpty()
                     }
-                    "command" -> message.command?.let { _commands.tryEmit(it) }
                 }
+                if (message.type == "command") message.command?.let { _commands.tryEmit(it) }
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = lost(webSocket)

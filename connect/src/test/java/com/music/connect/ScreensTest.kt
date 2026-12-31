@@ -1,7 +1,9 @@
 package com.music.connect
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.ImageDecoder
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,6 +45,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.nio.ByteBuffer
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -54,6 +58,21 @@ class ScreensTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val out = File("build/screens").apply { mkdirs() }
+
+    /**
+     * Decodes a picture on this thread before the app decodes any. Robolectric's native code looks
+     * up its java.nio classes the first time it decodes one, and when two threads are first
+     * together (Home's covers) it mixes up their JNI environments and aborts the whole test process
+     * ("Class not found: java/nio/FloatBuffer").
+     */
+    @Before
+    fun decodeOnePictureAlone() {
+        val png = File.createTempFile("pixel", ".png").apply { deleteOnExit() }
+        png.outputStream().use { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val sources = listOf(ImageDecoder.createSource(png), ImageDecoder.createSource(ByteBuffer.wrap(png.readBytes())), ImageDecoder.createSource(ByteBuffer.allocateDirect(png.length().toInt()).put(png.readBytes()).apply { flip() }))
+        sources.forEach { assertEquals(1, ImageDecoder.decodeBitmap(it).width) }
+        assertEquals(1, BitmapFactory.decodeFile(png.path).width)
+    }
 
     /** Draws the window as it is now. */
     private fun save(name: String) {

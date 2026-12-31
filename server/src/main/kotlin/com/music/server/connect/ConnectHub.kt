@@ -1,6 +1,10 @@
 package com.music.server.connect
 
 import com.music.server.music.ApiTrack
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
@@ -95,6 +99,7 @@ class ConnectHub(private val clock: () -> Long = System::currentTimeMillis) {
     }
 
     private val people = ConcurrentHashMap<String, MutableMap<String, Device>>()
+    private val announcing = ConcurrentHashMap<String, Mutex>()
 
     /** Told every device's report as it came (its whole queue), e.g. to look up what's coming next. */
     @Volatile var onState: ((userId: String, state: PlayState) -> Unit)? = null
@@ -206,14 +211,24 @@ class ConnectHub(private val clock: () -> Long = System::currentTimeMillis) {
         return if (state.durationMs > 0) moved.coerceAtMost(state.durationMs) else moved
     }
 
+    /**
+     * Tells the person's devices how they all are now. One at a time for each person, with the list
+     * made in its turn: two changes at once could otherwise arrive the wrong way round, leaving a
+     * device showing the older list until something else changed. A device that takes nothing in
+     * doesn't hold up the others for long.
+     */
     private suspend fun announce(userId: String) {
-        val list = devices(userId)
-        devicesOf(userId).forEach { device -> send(device, Outbound("devices", devices = list, you = device.id)) }
+        announcing.computeIfAbsent(userId) { Mutex() }.withLock {
+            val list = devices(userId)
+            devicesOf(userId).forEach { device -> withTimeoutOrNull(SEND_MS) { send(device, Outbound("devices", devices = list, you = device.id)) } }
+        }
     }
 
     private suspend fun send(device: Device, message: Outbound) {
         try {
             device.send(HubJson.encodeToString(Outbound.serializer(), message))
+        } catch (e: TimeoutCancellationException) {
+            throw e
         } catch (e: Exception) {
             // A device that went away is dropped when its connection closes.
             log.debug("Couldn't reach device {}: {}", device.id, e.message)
@@ -226,5 +241,7 @@ class ConnectHub(private val clock: () -> Long = System::currentTimeMillis) {
         val KINDS = setOf("web", "phone", "speaker")
         private val REMOTE_ACTIONS = setOf("play", "pause", "next", "previous", "seek", "volume")
         const val MAX_QUEUE = 500
+        /** How long a device may take to take in a message. */
+        private const val SEND_MS = 5_000L
     }
 }
