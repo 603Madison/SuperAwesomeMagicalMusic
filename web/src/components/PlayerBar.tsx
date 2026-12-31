@@ -21,7 +21,6 @@ export function PlayerBar({ queueOpen, onToggleQueue }: { queueOpen: boolean; on
   const buffering = usePlayer((s) => s.buffering);
   const error = usePlayer((s) => s.error);
   const repeat = usePlayer((s) => s.repeat);
-  const sleepAt = usePlayer((s) => s.sleepAt);
   const heardNow = usePlayer((s) => s.liveNow);
   const navigate = useNavigate();
   const base = current?.track ?? item?.track;
@@ -78,18 +77,26 @@ export function PlayerBar({ queueOpen, onToggleQueue }: { queueOpen: boolean; on
         <IconButton label="Lyrics" onClick={() => navigate("/now-playing?view=lyrics")} disabled={!track || current?.live}><MicVocal size={18} /></IconButton>
         <IconButton label="Queue" active={queueOpen} onClick={onToggleQueue}><ListMusic size={18} /></IconButton>
         <Devices />
-        <Menu
-          label={sleepAt ? "Sleep timer (on)" : "Sleep timer"}
-          trigger={<Moon size={18} className={sleepAt ? "is-on" : ""} />}
-          items={[
-            ...[15, 30, 45, 60, 90].map((m) => ({ label: `In ${m} minutes`, onSelect: () => player.sleepIn(m) })),
-            { label: "At the end of this song", onSelect: () => player.sleepIn("track") },
-            ...(sleepAt ? [{ label: "Turn off the sleep timer", onSelect: () => player.sleepIn(null) }] : []),
-          ]}
-        />
+        <SleepTimer />
         <Volume />
       </div>
     </footer>
+  );
+}
+
+/** Stops the music in a while, or when the song ends. */
+export function SleepTimer() {
+  const sleepAt = usePlayer((s) => s.sleepAt);
+  return (
+    <Menu
+      label={sleepAt ? "Sleep timer (on)" : "Sleep timer"}
+      trigger={<Moon size={18} className={sleepAt ? "is-on" : ""} />}
+      items={[
+        ...[15, 30, 45, 60, 90].map((m) => ({ label: `In ${m} minutes`, onSelect: () => player.sleepIn(m) })),
+        { label: "At the end of this song", onSelect: () => player.sleepIn("track") },
+        ...(sleepAt ? [{ label: "Turn off the sleep timer", onSelect: () => player.sleepIn(null) }] : []),
+      ]}
+    />
   );
 }
 
@@ -147,7 +154,7 @@ function Progress() {
 const KIND_ICONS = { web: Laptop, phone: Smartphone, speaker: Speaker } as const;
 
 /** The person's devices: choosing one moves playback there (this browser, to play it here). */
-function Devices() {
+export function Devices() {
   const devices = useConnect((s) => s.devices);
   const me = useConnect((s) => s.me);
   const online = useConnect((s) => s.online);
@@ -248,7 +255,7 @@ function RemoteVolume({ volume, onChange }: { volume: number; onChange: (volume:
   );
 }
 
-function Volume() {
+export function Volume() {
   const volume = usePlayer((s) => s.volume);
   const muted = usePlayer((s) => s.muted);
   const level = muted ? 0 : volume;

@@ -1,9 +1,11 @@
 //! The window: signing in, then the music (a sidebar, pages, and the player along the bottom).
 
 mod admin;
+mod discover;
 mod dj;
 mod forms;
 mod history;
+mod home;
 mod icons;
 mod devices;
 mod listen;
@@ -210,6 +212,11 @@ impl Ctx {
 
     pub fn open_album(&self, id: Option<&str>, title: &str, artist: &str) {
         self.push(&pages::album_page(id.map(str::to_string), title.to_string(), artist.to_string()));
+    }
+
+    /// A playlist the server makes (Discover).
+    pub fn open_curated(&self, id: &str, name: &str) {
+        self.push(&discover::curated_page(id.to_string(), name.to_string()));
     }
 
     pub fn open_playlist(&self, id: &str, name: &str) {

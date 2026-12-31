@@ -4,6 +4,7 @@ import { ChevronRight, History as HistoryIcon, Sparkles } from "lucide-react";
 import { api } from "../lib/api";
 import { when } from "../lib/format";
 import type { Listen } from "../lib/types";
+import { LibraryTabs } from "../components/LibraryTabs";
 import { TrackList } from "../components/TrackList";
 import { Button, Empty, errorToast, Modal, PageHeader, Spinner, useLoad } from "../components/ui";
 
@@ -34,6 +35,7 @@ export function History() {
 
   return (
     <div className="page">
+      <LibraryTabs />
       <PageHeader title="History" subtitle="What you've listened to, on every device" actions={listens.length > 0 && <Button variant="ghost" onClick={() => setConfirm(true)}>Clear history</Button>} />
       {listens.length > 0 && (
         <Link to="/wrapped" className="wrapped-banner">

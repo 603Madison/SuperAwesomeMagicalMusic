@@ -110,6 +110,7 @@ class PlaylistSyncService(
                             ownerId = owner,
                             // A per-device choice; it isn't part of the synced file.
                             keepDownloaded = local?.keepDownloaded ?: false,
+                            playedAt = local?.playedAt ?: 0,
                         ),
                         doc.tracks.mapIndexed { index, track -> PlaylistEntryEntity(doc.id, index, track) },
                     )

@@ -54,6 +54,24 @@ export async function playFavorite(track: Track) {
   }
 }
 
+/** Starts a Pandora station from [artist], through the person's SiriusXM account. */
+export async function startStationFrom(artist: string) {
+  const source = useSession.getState().stationSource;
+  if (!source) return;
+  toast(`Starting a station from ${artist}…`);
+  try {
+    const found = await api.sxmArtists(source, artist);
+    const match = found.find((a) => a.name.toLowerCase() === artist.toLowerCase()) ?? found[0];
+    if (!match) throw new Error(`SiriusXM has no station for ${artist}`);
+    const { station, tracks } = await api.station(source, { artist: match });
+    rememberStation(station);
+    if (!tracks.length) throw new Error("SiriusXM sent nothing for this station");
+    player.startStation(tracks);
+  } catch (e) {
+    errorToast(e);
+  }
+}
+
 /** A heart that makes a live channel or station a favourite (they're listed on the Radio page). */
 export function FavoriteButton({ track, size = 20, className = "icon-btn" }: { track: Track; size?: number; className?: string }) {
   const favorite = useSession((s) => s.favorites.some((f) => liveKey(f) === liveKey(track)));

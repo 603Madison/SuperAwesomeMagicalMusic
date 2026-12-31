@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PlaylistDao {
+    @Query("UPDATE playlists SET playedAt = :at WHERE id = :id")
+    suspend fun setPlayedAt(id: String, at: Long)
+
     /** Fills in artwork and album for a song saved without them, in every playlist it's in. */
     @Query(
         "UPDATE playlist_entries SET track_artworkUrl = COALESCE(track_artworkUrl, :artworkUrl), " +
@@ -24,7 +27,7 @@ interface PlaylistDao {
                (SELECT COUNT(*) FROM playlist_entries e WHERE e.playlistId = p.id) AS trackCount,
                (p.syncedUpdatedAt IS NULL OR p.updatedAt > p.syncedUpdatedAt) AS needsUpload,
                p.keepDownloaded
-        FROM playlists p WHERE p.deleted = 0 AND p.ownerId IS :owner ORDER BY p.name COLLATE NOCASE
+        FROM playlists p WHERE p.deleted = 0 AND p.ownerId IS :owner ORDER BY MAX(p.playedAt, p.updatedAt) DESC, p.name COLLATE NOCASE
         """,
     )
     fun observeSummaries(owner: String?): Flow<List<PlaylistSummary>>
@@ -33,7 +36,7 @@ interface PlaylistDao {
     @Query("SELECT playlistId, track_artworkUrl AS artworkUrl FROM playlist_entries WHERE track_artworkUrl IS NOT NULL ORDER BY playlistId, position")
     fun observeArtwork(): Flow<List<PlaylistArtwork>>
 
-    @Query("SELECT * FROM playlists WHERE deleted = 0 AND ownerId IS :owner ORDER BY name COLLATE NOCASE")
+    @Query("SELECT * FROM playlists WHERE deleted = 0 AND ownerId IS :owner ORDER BY MAX(playedAt, updatedAt) DESC, name COLLATE NOCASE")
     suspend fun active(owner: String?): List<PlaylistEntity>
 
     @Query("SELECT * FROM playlists WHERE deleted = 0 AND ownerId IS :owner AND name = :name LIMIT 1")

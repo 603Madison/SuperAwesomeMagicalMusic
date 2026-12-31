@@ -38,7 +38,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Pause
@@ -114,28 +113,6 @@ private fun sourceName(name: String) = when (name) {
 private fun deviceName(name: String) = when (name) { "web" -> "Web player"; "android" -> "Phone app"; "desktop" -> "Desktop app"; else -> name }
 private val MONTHS = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
 private val MONTH_NAMES = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
-
-/** A banner that opens Wrapped (on Search's start). */
-@Composable
-fun WrappedBanner(onOpen: () -> Unit) {
-    Row(
-        Modifier
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(CARD_CORNER))
-            .background(WrappedGradient)
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White)
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text("Your ${LocalDate.now().year} Wrapped", color = Color.White, style = MaterialTheme.typography.titleMedium)
-            Text("Top songs, artists and stations, and your year's story", color = Color.White.copy(alpha = 0.88f), style = MaterialTheme.typography.bodySmall)
-        }
-        Icon(Icons.Rounded.ChevronRight, null, tint = Color.White)
-    }
-}
 
 /** Wrapped: the year in music, as a recap to look through and a story to tap through. */
 @Composable

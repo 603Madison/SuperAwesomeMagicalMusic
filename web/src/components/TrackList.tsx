@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { Disc3, ListEnd, ListPlus, ListStart, Mic2, MoreHorizontal, Pause, Play, Plus, Trash2 } from "lucide-react";
+import { Disc3, ListEnd, ListPlus, ListStart, Mic2, MoreHorizontal, Pause, Play, Plus, Radio, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { duration, isMissing, SOURCE_LABELS, trackKey } from "../lib/format";
 import { session, useSession } from "../lib/session";
@@ -8,6 +8,7 @@ import type { Track } from "../lib/types";
 import { player, usePlayer } from "../player/player";
 import { Artwork } from "./Artwork";
 import { albumNamed, artistNamed } from "./Cards";
+import { startStationFrom } from "./Favorite";
 import { Button, errorToast, Field, Menu, Modal, toast, type MenuItem } from "./ui";
 
 export interface Row {
@@ -89,11 +90,13 @@ const isRadio = (track: Track) => track.source === "RADIO" || (track.source === 
 
 export function TrackMenu({ track, extra = [] }: { track: Track; extra?: MenuItem[] }) {
   const playlists = useSession((s) => s.playlists);
+  const stations = useSession((s) => s.stationSource != null);
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const browse: MenuItem[] = isRadio(track) || !track.artist ? [] : [
     { label: "Go to artist", icon: <Mic2 size={18} />, onSelect: () => navigate(artistNamed(track.artist)) },
     ...(track.album ? [{ label: "Go to album", icon: <Disc3 size={18} />, onSelect: () => navigate(albumNamed(track.album!, track.artist)) }] : []),
+    ...(stations ? [{ label: "Start a station", icon: <Radio size={18} />, onSelect: () => void startStationFrom(track.artist) }] : []),
   ];
   const items: MenuItem[] = [
     { label: "Play next", icon: <ListStart size={18} />, onSelect: () => { player.playNext([track]); toast(`“${track.title}” plays next`); } },

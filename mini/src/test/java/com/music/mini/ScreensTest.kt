@@ -62,7 +62,14 @@ class ScreensTest {
                         polls++
                         if (approved) """{"status":"approved","token":"t0ken-for-the-flip-phone","user":{"id":"u1","username":"maddie","displayName":"Maddie"}}""" else """{"status":"pending"}"""
                     }
-                    path == "/api/playlists" -> """[{"id":"p1","name":"Road trip","count":3},{"id":"p2","name":"Rainy day","count":1}]"""
+                    path == "/api/playlists" -> """[{"id":"p2","name":"Rainy day","count":1,"updatedAt":5000},{"id":"p1","name":"Road trip","count":3,"updatedAt":10,"playedAt":9000}]"""
+                    path == "/api/playlists/p1/played" -> "{}"
+                    path == "/api/sources" -> """[{"id":"sx","kind":"SIRIUSXM","enabled":true,"hidden":false}]"""
+                    path == "/api/live/sxm/sx/artists?q=Velvet%20Satellites" -> """[{"id":"a9","name":"Velvet Satellites","stationId":"st9","entityType":"talent"}]"""
+                    path == "/api/live/sxm/sx/station" -> """{"station":{"source":"SIRIUSXM","sourceId":"pandora:st9","title":"Velvet Satellites Radio","artist":"Pandora"},"tracks":[${song("s7", "Starter")}]}"""
+                    path == "/api/discover" -> """[{"title":"Made for you","playlists":[{"id":"daily-mix","name":"Daily mix","kind":"personal","count":2}]},{"title":"Decades","playlists":[{"id":"hits-1980s","name":"80s top hits","kind":"decade","count":100}]}]"""
+                    path == "/api/discover/hits-1980s" -> """{"summary":{"id":"hits-1980s","name":"80s top hits","kind":"decade","count":1},"tracks":[${song("s8", "Big Hair")}]}"""
+                    path.startsWith("/api/search?q=2014") -> """{"query":"2014","curated":[{"id":"hits-2014","name":"2014 top hits","kind":"year","count":100}]}"""
                     path == "/api/playlists/p1" -> """{"summary":{"id":"p1","name":"Road trip","count":3},"entries":[
                         {"entryId":"e1","track":${song("s1", "Neon Tidepool")}},
                         {"entryId":"e2","track":${song("s2", "Paper Lanterns")}},
@@ -105,7 +112,7 @@ class ScreensTest {
         assertTrue(activity.top is HomeScreen)
         assertEquals("Now playing", activity.focusedTitle)
         activity.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertEquals("Search", activity.focusedTitle)
+        assertEquals("Playlists", activity.focusedTitle)
         activity.press(KeyEvent.KEYCODE_DPAD_UP)
         activity.press(KeyEvent.KEYCODE_DPAD_UP)
         assertEquals("Settings", activity.focusedTitle)
@@ -117,8 +124,8 @@ class ScreensTest {
     fun `a playlist plays from the song chosen, and Back finds everything as it was`() {
         signedIn()
         launch()
-        // 3 is the third item of the menu: Playlists.
-        activity.press(KeyEvent.KEYCODE_3)
+        // 2 is the second item of the menu: Playlists.
+        activity.press(KeyEvent.KEYCODE_2)
         waitFor("playlists") { activity.focusedTitle == "Road trip" }
         activity.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTrue(activity.top is TrackListScreen)
@@ -152,7 +159,7 @@ class ScreensTest {
     fun `a song's options add it to a playlist`() {
         signedIn()
         launch()
-        activity.press(KeyEvent.KEYCODE_3)
+        activity.press(KeyEvent.KEYCODE_2)
         waitFor("playlists") { activity.focusedTitle == "Road trip" }
         activity.press(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor("the playlist's songs") { activity.focusedTitle == "Neon Tidepool" }
@@ -169,10 +176,49 @@ class ScreensTest {
     }
 
     @Test
+    fun `playing a playlist is noted, and a song's options start a station from its artist`() {
+        signedIn()
+        launch()
+        waitFor("the sources") { mini.stationSource == "sx" }
+        activity.press(KeyEvent.KEYCODE_2)
+        // The last used first: played beats changed longer ago.
+        waitFor("playlists") { activity.focusedTitle == "Road trip" }
+        activity.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor("the playlist's songs") { activity.focusedTitle == "Neon Tidepool" }
+        activity.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        server.takeRequestsUntil { it.path == "/api/playlists/p1/played" }
+        activity.press(KeyEvent.KEYCODE_BACK)
+        activity.press(KeyEvent.KEYCODE_SOFT_LEFT)
+        // Above Play all and Shuffle.
+        repeat(3) { activity.press(KeyEvent.KEYCODE_DPAD_UP) }
+        assertEquals("Start a station", activity.focusedTitle)
+        activity.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor("the station") { player.asked.last() == "play Starter" }
+    }
+
+    @Test
+    fun `Discover has the server's playlists, and a year finds its hits`() {
+        signedIn()
+        launch()
+        activity.press(KeyEvent.KEYCODE_6)
+        waitFor("Discover") { activity.focusedTitle == "Daily mix" }
+        activity.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals("80s top hits", activity.focusedTitle)
+        activity.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor("its songs") { activity.focusedTitle == "Big Hair" }
+        activity.press(KeyEvent.KEYCODE_BACK)
+        activity.press(KeyEvent.KEYCODE_BACK)
+        activity.press(KeyEvent.KEYCODE_4)
+        (activity.focusedView as EditText).setText("2014")
+        activity.press(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor("the year's hits") { activity.focusedTitle == "2014 top hits" }
+    }
+
+    @Test
     fun `search types, searches on OK, goes down into the results and up back to the box`() {
         signedIn()
         launch()
-        activity.press(KeyEvent.KEYCODE_2)
+        activity.press(KeyEvent.KEYCODE_4)
         assertTrue(activity.top is SearchScreen)
         val field = activity.focusedView as EditText
         field.setText("neon")
@@ -193,7 +239,7 @@ class ScreensTest {
     fun `radio lists the person's own stations and favourites, and next skips on their own station`() {
         signedIn()
         launch()
-        activity.press(KeyEvent.KEYCODE_4)
+        activity.press(KeyEvent.KEYCODE_3)
         waitFor("stations") { activity.focusedTitle == "Your Radio" }
         activity.press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals("Jazz FM", activity.focusedTitle)
@@ -217,7 +263,7 @@ class ScreensTest {
         signedIn()
         launch()
         assertEquals(96, mini.prefs.kbps)
-        activity.press(KeyEvent.KEYCODE_6)
+        activity.press(KeyEvent.KEYCODE_7)
         assertEquals("Stream quality", activity.focusedTitle)
         activity.press(KeyEvent.KEYCODE_DPAD_CENTER)
         // The highlight starts on the one chosen now.

@@ -1,5 +1,5 @@
-//! The music: a sidebar of sections (Search, Radio, Listen, Playlists, History, Wrapped, and
-//! Admin for admins), their pages (with back to
+//! The music: a sidebar of sections (Home, Search, Radio, Library and Discover, with Settings at
+//! the bottom), their pages (with back to
 //! where you were), and the player along the bottom. Narrow windows fold the sidebar away.
 
 use std::cell::{Cell, RefCell};
@@ -17,75 +17,46 @@ struct Section {
     title: &'static str,
     icon: &'static str,
     make: fn() -> adw::NavigationPage,
+    /// The section whose row is marked while this one's open (itself, for those in the sidebar).
+    marks: Option<&'static str>,
 }
 
+const fn section(title: &'static str, icon: &'static str, make: fn() -> adw::NavigationPage) -> Section {
+    Section { title, icon, make, marks: Some(title) }
+}
+
+const fn inside(title: &'static str, make: fn() -> adw::NavigationPage, marks: Option<&'static str>) -> Section {
+    Section { title, icon: "", make, marks }
+}
+
+/// How many of [SECTIONS], from the start, have a row in the sidebar.
+const IN_SIDEBAR: usize = 5;
+
 const SECTIONS: &[Section] = &[
-    Section {
-        title: "Search",
-        icon: "samm-search-symbolic",
-        make: pages::search_page,
-    },
-    Section {
-        title: "Now playing",
-        icon: "samm-disc-3-symbolic",
-        make: crate::ui::now_playing::page,
-    },
-    Section {
-        title: "Radio",
-        icon: "samm-radio-symbolic",
-        make: crate::ui::radio::radio_page,
-    },
-    Section {
-        title: "Listen",
-        icon: "samm-audio-lines-symbolic",
-        make: crate::ui::listen::listen_page,
-    },
-    Section {
-        title: "Playlists",
-        icon: "samm-list-music-symbolic",
-        make: pages::playlists_page,
-    },
-    Section {
-        title: "History",
-        icon: "samm-history-symbolic",
-        make: crate::ui::history::history_page,
-    },
-    Section {
-        title: "Wrapped",
-        icon: "samm-sparkles-symbolic",
-        make: crate::ui::wrapped::wrapped_page,
-    },
-    // Opens Preferences (the web player's Settings page) rather than a page of its own.
-    Section {
-        title: SETTINGS,
-        icon: "samm-settings-symbolic",
-        make: pages::search_page,
-    },
-    // Admins only (always last, so the rows match the sections).
-    Section {
-        title: ADMIN,
-        icon: "samm-shield-symbolic",
-        make: crate::ui::admin::admin_page,
-    },
+    section("Home", "samm-house-symbolic", crate::ui::home::home_page),
+    section("Search", "samm-search-symbolic", pages::search_page),
+    section("Radio", "samm-radio-symbolic", crate::ui::radio::radio_page),
+    section("Library", "samm-list-music-symbolic", pages::playlists_page),
+    section("Discover", "samm-compass-symbolic", crate::ui::discover::discover_page),
+    // Opened from those: Listen from Search, History and Wrapped along the top of the Library,
+    // and Admin from the bottom of the sidebar.
+    inside("Listen", crate::ui::listen::listen_page, Some("Search")),
+    inside("History", crate::ui::history::history_page, Some("Library")),
+    inside("Wrapped", crate::ui::wrapped::wrapped_page, Some("Library")),
+    inside(ADMIN, crate::ui::admin::admin_page, None),
 ];
 
 const ADMIN: &str = "Admin";
-const SETTINGS: &str = "Settings";
 
 thread_local! {
     /// Fills the sidebar's radio and playlists again (after a change elsewhere).
     static REFRESH_SIDEBAR: RefCell<Option<Rc<dyn Fn()>>> = RefCell::new(None);
     /// Marks the section or playlist that's open.
     static MARK_SIDEBAR: RefCell<Option<Rc<dyn Fn()>>> = RefCell::new(None);
-    /// The sections' list in the sidebar, to open one from elsewhere.
-    static SECTION_LIST: RefCell<Option<glib::WeakRef<gtk::ListBox>>> = const { RefCell::new(None) };
+    /// Opens a section (its place in SECTIONS).
+    static OPEN_SECTION: RefCell<Option<Rc<dyn Fn(usize)>>> = RefCell::new(None);
     /// Your favourite channels and stations (as keys), for the player's star.
     static FAVOURITES: RefCell<std::collections::HashSet<String>> = RefCell::new(Default::default());
-}
-
-/// Where the sidebar has the section called [title].
-pub fn section_of(title: &str) -> Option<usize> {
-    SECTIONS.iter().position(|s| s.title == title)
 }
 
 /// Whether a live channel or station (its key) is among your favourites.
@@ -99,12 +70,31 @@ fn mark_sidebar() {
     }
 }
 
-/// Opens a section of the sidebar (History's banner opens Wrapped).
+/// Opens a section by its title (Home's "See all", the Library's tabs).
 pub fn show_section(title: &str) {
     let Some(index) = SECTIONS.iter().position(|s| s.title == title) else { return };
-    if let Some(list) = SECTION_LIST.with(|l| l.borrow().as_ref().and_then(|w| w.upgrade())) {
-        list.select_row(list.row_at_index(index as i32).as_ref());
+    if let Some(open) = OPEN_SECTION.with(|o| o.borrow().clone()) {
+        open(index);
     }
+}
+
+/// Along the top of the Library's pages: Playlists, History and Wrapped.
+pub fn library_tabs(current: &str) -> gtk::Box {
+    let bar = gtk::Box::builder().halign(gtk::Align::Start).margin_bottom(14).build();
+    bar.add_css_class("segmented");
+    let mut first: Option<gtk::ToggleButton> = None;
+    for (section, label) in [("Library", "Playlists"), ("History", "History"), ("Wrapped", "Wrapped")] {
+        let tab = gtk::ToggleButton::builder().label(label).active(section == current).build();
+        match &first {
+            Some(group) => tab.set_group(Some(group)),
+            None => first = Some(tab.clone()),
+        }
+        if section != current {
+            tab.connect_clicked(move |_| show_section(section));
+        }
+        bar.append(&tab);
+    }
+    bar
 }
 
 /// Shows your favourite stations and playlists in the sidebar as they are now.
@@ -144,9 +134,8 @@ pub fn music_view() -> (gtk::Widget, adw::NavigationView) {
     let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Single).build();
     list.add_css_class("nav-list");
-    SECTION_LIST.with(|l| l.replace(Some(list.downgrade())));
     let admin = ctx().config.borrow().user.as_ref().is_some_and(crate::api::User::is_admin);
-    for section in SECTIONS.iter().filter(|s| admin || s.title != ADMIN) {
+    for section in &SECTIONS[..IN_SIDEBAR] {
         let row = gtk::Box::builder().spacing(14).build();
         // The web player's 20px icons.
         row.append(&gtk::Image::builder().icon_name(section.icon).pixel_size(20).build());
@@ -190,15 +179,32 @@ pub fn music_view() -> (gtk::Widget, adw::NavigationView) {
             u.display_name.clone()
         }
     });
-    if let Some(who) = who {
-        let user = gtk::Label::builder()
-            .label(who)
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .build();
-        user.add_css_class("sidebar-user");
-        sidebar_toolbar.add_bottom_bar(&user);
+    // At the bottom, out of the music's way: who's signed in, Admin (for admins) and Settings.
+    let foot = gtk::Box::builder().spacing(4).build();
+    foot.add_css_class("sidebar-foot");
+    let user = gtk::Label::builder()
+        .label(who.unwrap_or_default())
+        .xalign(0.0)
+        .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    user.add_css_class("sidebar-user");
+    foot.append(&user);
+    let foot_button = |icon: &str, tooltip: &str| {
+        let b = gtk::Button::builder().icon_name(icon).tooltip_text(tooltip).valign(gtk::Align::Center).build();
+        b.add_css_class("flat");
+        b.add_css_class("circular");
+        b
+    };
+    if admin {
+        let b = foot_button("samm-shield-symbolic", "Admin");
+        b.connect_clicked(|_| show_section(ADMIN));
+        foot.append(&b);
     }
+    let settings = foot_button("samm-settings-symbolic", "Settings");
+    settings.connect_clicked(|_| preferences(&ctx()));
+    foot.append(&settings);
+    sidebar_toolbar.add_bottom_bar(&foot);
     let sidebar = adw::NavigationPage::builder()
         .title("SuperAwesomeMagicalMusic")
         .child(&sidebar_toolbar)
@@ -211,29 +217,24 @@ pub fn music_view() -> (gtk::Widget, adw::NavigationView) {
         .max_sidebar_width(270.0)
         .vexpand(true)
         .build();
-    // Choosing a section starts its pages afresh (unless the sidebar is only being marked).
-    let quiet = Rc::new(Cell::new(false));
-    let split_for_rows = split.clone();
-    let nav_for_rows = nav.clone();
-    let q = quiet.clone();
-    list.connect_row_selected(move |_, row| {
-        let Some(row) = row else { return };
-        if q.get() {
-            return;
-        }
-        let index = row.index() as usize;
-        if SECTIONS.get(index).is_some_and(|s| s.title == SETTINGS) {
-            // Preferences open over the page that's showing, which stays marked.
-            preferences(&ctx());
-            glib::idle_add_local_once(mark_sidebar);
-            return;
-        }
-        if let Some(section) = SECTIONS.get(index) {
+    // Choosing a section starts its pages afresh.
+    let open = {
+        let (split, nav) = (split.downgrade(), nav.downgrade());
+        move |index: usize| {
+            let (Some(split), Some(nav), Some(section)) = (split.upgrade(), nav.upgrade(), SECTIONS.get(index)) else {
+                return;
+            };
             let page = (section.make)();
             page.set_widget_name(&format!("section:{index}"));
-            nav_for_rows.replace(&[page]);
-            split_for_rows.set_show_content(true);
+            nav.replace(&[page]);
+            split.set_show_content(true);
             refresh_sidebar();
+        }
+    };
+    OPEN_SECTION.with(|o| o.replace(Some(Rc::new(open))));
+    list.connect_row_activated(|_, row| {
+        if let Some(section) = SECTIONS.get(row.index() as usize) {
+            show_section(section.title);
         }
     });
 
@@ -277,16 +278,9 @@ pub fn music_view() -> (gtk::Widget, adw::NavigationView) {
             });
             let (playlists_list, playlists_heading, playlists) = (playlists_list.clone(), playlists_heading.clone(), playlists.clone());
             glib::spawn_future_local(async move {
-                let Ok(mut found) = bg(async move { api.playlists().await }).await else {
+                let Ok(found) = bg(async move { api.playlists().await }).await else {
                     return;
                 };
-                // Most recently played first, as on the web.
-                found.sort_by(|a, b| {
-                    b.played_at
-                        .unwrap_or(0)
-                        .cmp(&a.played_at.unwrap_or(0))
-                        .then_with(|| a.name.cmp(&b.name))
-                });
                 clear_list(&playlists_list);
                 for playlist in &found {
                     playlists_list.append(&side_row(&mosaic(&playlist.artwork, 32), &playlist.name));
@@ -301,23 +295,23 @@ pub fn music_view() -> (gtk::Widget, adw::NavigationView) {
     REFRESH_SIDEBAR.with(|r| r.replace(Some(Rc::new(refresh))));
     // Whether songs' menus can start a Pandora station.
     crate::ui::radio::remember_sources();
-    list.select_row(list.row_at_index(0).as_ref());
 
     // As on the web: the playlist that's open is marked (and no section), and so is the station
     // that's playing.
     let marks = {
-        let (list, playlists_list, playlists, nav, quiet) =
-            (list.clone(), playlists_list.clone(), playlists.clone(), nav.clone(), quiet.clone());
+        let (list, playlists_list, playlists, nav) = (list.clone(), playlists_list.clone(), playlists.clone(), nav.clone());
         move || {
             let name = nav.visible_page().map(|p| p.widget_name().to_string()).unwrap_or_default();
             let open = name.strip_prefix("playlist:").map(str::to_string);
-            quiet.set(true);
-            if open.is_some() {
+            // An artist or an album leaves the section it was opened from marked.
+            if open.is_some() || name == crate::ui::now_playing::PAGE_NAME {
                 list.unselect_all();
-            } else if let Some(index) = name.strip_prefix("section:").and_then(|i| i.parse::<i32>().ok()) {
-                list.select_row(list.row_at_index(index).as_ref());
+            } else if let Some(section) = name.strip_prefix("section:").and_then(|i| SECTIONS.get(i.parse::<usize>().ok()?)) {
+                match section.marks.and_then(|title| SECTIONS.iter().position(|s| s.title == title)) {
+                    Some(index) => list.select_row(list.row_at_index(index as i32).as_ref()),
+                    None => list.unselect_all(),
+                }
             }
-            quiet.set(false);
             let at = open.and_then(|id| playlists.borrow().iter().position(|p| p.id == id));
             match at.and_then(|i| playlists_list.row_at_index(i as i32)) {
                 Some(row) => playlists_list.select_row(Some(&row)),
@@ -352,6 +346,34 @@ pub fn music_view() -> (gtk::Widget, adw::NavigationView) {
     layout.append(&split);
     let (bar, wide_only) = player_bar::player_bar();
     layout.append(&bar);
+    // Now playing has the controls itself, larger: the bar would show them twice. Not while
+    // another device is playing (the bar controls it then), or while only the sidebar shows.
+    let show_bar = {
+        let (bar, nav, split) = (bar.downgrade(), nav.downgrade(), split.downgrade());
+        move || {
+            let (Some(bar), Some(nav), Some(split)) = (bar.upgrade(), nav.upgrade(), split.upgrade()) else {
+                return;
+            };
+            let on_page = nav.visible_page().is_some_and(|p| p.widget_name() == crate::ui::now_playing::PAGE_NAME);
+            let covered = split.is_collapsed() && !split.shows_content();
+            bar.set_visible(!on_page || covered || crate::ui::devices::showing_remote());
+        }
+    };
+    let s = show_bar.clone();
+    nav.connect_visible_page_notify(move |_| s());
+    let s = show_bar.clone();
+    split.connect_collapsed_notify(move |_| s());
+    let s = show_bar.clone();
+    split.connect_show_content_notify(move |_| s());
+    if let Some(hub) = crate::connect::hub() {
+        hub.subscribe(show_bar.clone());
+    }
+    let playing = Cell::new(false);
+    ctx().player.subscribe(move |state| {
+        if playing.replace(state.playing) != state.playing {
+            show_bar();
+        }
+    });
 
     // Narrow (as the web player's narrow layout): one pane at a time, and a smaller player bar.
     let window = ctx().window.clone();
@@ -362,6 +384,7 @@ pub fn music_view() -> (gtk::Widget, adw::NavigationView) {
     }
     window.add_breakpoint(narrow);
 
+    show_section("Home");
     (layout.upcast(), nav)
 }
 

@@ -33,6 +33,8 @@ data class PlaylistRow(
      * kept before the app knew about sharing, until the next sync fetches it again.
      */
     val sharing: String? = null,
+    /** When the person last played it, on any device (0: not known). */
+    @ColumnInfo(defaultValue = "0") val playedAt: Long = 0,
 )
 
 @Entity(tableName = "entries", primaryKeys = ["playlistId", "entryId"])
@@ -93,7 +95,8 @@ data class ListenRow(@PrimaryKey(autoGenerate = true) val id: Long = 0, val list
 
 @Dao
 interface PlaylistDao {
-    @Query("SELECT * FROM playlists ORDER BY name COLLATE NOCASE")
+    /** The last played or changed first. */
+    @Query("SELECT * FROM playlists ORDER BY MAX(playedAt, updatedAt) DESC, name COLLATE NOCASE")
     fun all(): Flow<List<PlaylistRow>>
 
     @Query("SELECT * FROM playlists")
@@ -203,7 +206,7 @@ interface ListenDao {
     suspend fun delete(ids: List<Long>)
 }
 
-@Database(entities = [PlaylistRow::class, EntryRow::class, PendingRow::class, DownloadRow::class, ListenRow::class], version = 3)
+@Database(entities = [PlaylistRow::class, EntryRow::class, PendingRow::class, DownloadRow::class, ListenRow::class], version = 4)
 abstract class ConnectDb : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
     abstract fun pending(): PendingDao
@@ -212,7 +215,7 @@ abstract class ConnectDb : RoomDatabase() {
 
     companion object {
         fun build(context: Context): ConnectDb =
-            Room.databaseBuilder(context, ConnectDb::class.java, "connect.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+            Room.databaseBuilder(context, ConnectDb::class.java, "connect.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
 
         /**
          * Shared playlists: whose a playlist is and who it's shared with, and who added each song.
@@ -223,6 +226,13 @@ abstract class ConnectDb : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE playlists ADD COLUMN sharing TEXT")
                 db.execSQL("ALTER TABLE entries ADD COLUMN addedBy TEXT")
+            }
+        }
+
+        /** Playlists by when they were last used: when each was last played (filled in at the next sync). */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE playlists ADD COLUMN playedAt INTEGER NOT NULL DEFAULT 0")
             }
         }
 

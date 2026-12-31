@@ -1,9 +1,13 @@
 package com.music.server
 
+import com.music.player.net.Http
+import com.music.server.discover.Charts
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
+import java.io.File
+import java.time.LocalDate
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
@@ -22,6 +26,13 @@ fun main(args: Array<String>) {
             val services = Services.open(config)
             println("Backed up to ${runBlocking { services.backups.make() }}")
             services.close()
+        }
+        // For the project itself: the year-end charts that come with the server.
+        "make-charts" -> {
+            val file = args.getOrNull(1)?.let(::File) ?: error("Which file?")
+            val from = args.getOrNull(2)?.toInt() ?: 1950
+            runBlocking { Charts.make(Http.createClient(), file, from, args.getOrNull(3)?.toInt() ?: LocalDate.now().year) }
+            exitProcess(0)
         }
         "version", "--version" -> println(Services.version)
         else -> {
@@ -44,6 +55,8 @@ private fun serve(config: ServerConfig) {
     services.preloader.start()
     services.backups.start(services.scope)
     services.scrobbles.start()
+    // A new year's top hits, once they're out.
+    services.discover.charts.start(services.scope)
     // Sonos speakers and Music Assistant players join people's devices.
     services.speakers.start()
     log.info("SuperAwesomeMagicalMusic server {} listening on {}:{}, data in {}", Services.version, config.host, config.port, config.dataDir)

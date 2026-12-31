@@ -135,10 +135,35 @@ data class SearchResponse(
     val songs: List<ApiTrack> = emptyList(),
     val artists: List<ArtistSummary> = emptyList(),
     val albums: List<AlbumSummary> = emptyList(),
+    /** The person's own playlists with the words in their name. */
+    val playlists: List<PlaylistSummary> = emptyList(),
+    /** Playlists the server makes that it could mean ("2014": 2014's top hits). */
+    val curated: List<CuratedSummary> = emptyList(),
 ) {
     /** The songs found, from any server version. */
     val allSongs: List<ApiTrack> get() = songs.ifEmpty { groups.sortedByDescending { it.kind == "JELLYFIN" || it.kind == "SUBSONIC" }.flatMap { it.tracks } }
 }
+
+/** A playlist the server makes. Its cover is its songs', or its [badge] ("80s") on its [colors]. */
+@Serializable
+data class CuratedSummary(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    /** personal, decade or year. */
+    val kind: String = "personal",
+    /** Null while its songs are being picked. */
+    val count: Int? = null,
+    val artwork: List<String> = emptyList(),
+    val badge: String? = null,
+    val colors: List<String> = emptyList(),
+)
+
+@Serializable
+data class CuratedSection(val title: String, val playlists: List<CuratedSummary>)
+
+@Serializable
+data class CuratedPlaylist(val summary: CuratedSummary, val tracks: List<ApiTrack>)
 
 @Serializable
 data class ArtistPage(val artist: ArtistSummary, val topSongs: List<ApiTrack>, val albums: List<AlbumSummary> = emptyList(), val singles: List<AlbumSummary> = emptyList())
@@ -182,6 +207,8 @@ data class PlaylistSummary(
     val owner: PlaylistPerson? = null,
     /** The people it's shared with (besides its owner). */
     val members: List<PlaylistPerson> = emptyList(),
+    /** When it was last played, on any of the person's devices. */
+    val playedAt: Long? = null,
 )
 
 /** Someone on the server: a playlist's owner, someone it's shared with, or who added a song. */
@@ -451,6 +478,14 @@ class ServerApi(
 
     suspend fun lyrics(track: ApiTrack): LyricsView =
         post("${base()}/api/lyrics", ApiJson.encodeToString(LyricsBody.serializer(), LyricsBody(track)), LyricsView.serializer())
+
+    /** The playlists the server makes, by section. */
+    suspend fun discover(): List<CuratedSection> = get("${base()}/api/discover", ListSerializer(CuratedSection.serializer()))
+
+    suspend fun curated(id: String): CuratedPlaylist = get("${base()}/api/discover/${enc(id)}", CuratedPlaylist.serializer())
+
+    /** The channels and stations listened to most lately. */
+    suspend fun liveTop(limit: Int): List<ApiTrack> = get("${base()}/api/live/top?limit=$limit", ListSerializer(ApiTrack.serializer()))
 
     suspend fun playlists(): List<PlaylistSummary> = get("${base()}/api/playlists", ListSerializer(PlaylistSummary.serializer()))
 

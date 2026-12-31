@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Info, Maximize2, Mic, Minimize2, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { ChevronDown, Info, Maximize2, Mic, Minimize2, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from "lucide-react";
 import { api, art } from "../lib/api";
 import { duration } from "../lib/format";
 import type { LyricsView, NowView, Track } from "../lib/types";
 import { player, usePlayer } from "../player/player";
+import { useRemote } from "../player/connect";
 import { useSeek } from "../player/useSeek";
 import { Artwork } from "../components/Artwork";
 import { albumNamed, artistNamed } from "../components/Cards";
+import { Devices, SleepTimer, Volume } from "../components/PlayerBar";
 import { Queue } from "../components/Queue";
 import { favoriteOf, FavoriteButton } from "../components/Favorite";
 import { isPersonal, splitTwo } from "../player/live";
@@ -41,6 +43,9 @@ export function NowPlaying() {
   const root = useRef<HTMLDivElement>(null);
   const fullscreen = useFullscreen(root);
   const [info, setInfo] = useState(false);
+  // Another device is playing: the bar (still there) controls that one.
+  const remote = useRemote();
+  const back = () => (window.history.length > 1 ? navigate(-1) : navigate("/"));
 
   const base = current?.track ?? item?.track;
   // A tuner station also says the song's cover and the song itself (for its lyrics).
@@ -62,7 +67,7 @@ export function NowPlaying() {
         <div className="np-empty-text">
           <h1>Nothing playing</h1>
           <p>Pick something to play, and it shows here.</p>
-          <Button variant="primary" onClick={() => navigate("/")}>Find something</Button>
+          <Button variant="primary" onClick={() => navigate("/search")}>Find something</Button>
         </div>
       </div>
     );
@@ -73,6 +78,9 @@ export function NowPlaying() {
   return (
     <div ref={root} className={`np np-view-${view} ${fullscreen.active ? "is-fullscreen" : ""}`} style={style}>
       <Backdrop url={track.artworkUrl} />
+      {!fullscreen.active && (
+        <button className="np-fullscreen np-leave" onClick={back} aria-label="Close now playing" title="Close"><ChevronDown size={22} /></button>
+      )}
       {fullscreen.supported && (
         <button className="np-fullscreen" onClick={fullscreen.toggle} aria-label={fullscreen.active ? "Leave full screen" : "Full screen"} title={fullscreen.active ? "Leave full screen" : "Full screen"}>
           {fullscreen.active ? <Minimize2 size={20} /> : <Maximize2 size={20} />}
@@ -109,7 +117,7 @@ export function NowPlaying() {
             {live ? <LiveSong /> : <p className="np-quality">{current ? current.description : buffering ? "Finding the best copy…" : ""}</p>}
             {live && isPersonal(base) && <DjLine />}
           </div>
-          <Controls live={live} skippable={isPersonal(base)} />
+          {!remote && <Controls live={live} skippable={isPersonal(base)} />}
         </section>
 
         <section className="np-side">
@@ -304,9 +312,11 @@ function Backdrop({ url }: { url?: string }) {
   );
 }
 
-/** Play, skip and the time: in full screen, where the player bar isn't. */
+/** Play, skip, the time and the rest: the only controls on this page (the player bar steps aside). */
 function Controls({ live, skippable }: { live: boolean; skippable: boolean }) {
   const playing = usePlayer((s) => s.playing);
+  const buffering = usePlayer((s) => s.buffering);
+  const repeat = usePlayer((s) => s.repeat);
   const seek = useSeek();
   return (
     <div className="np-controls">
@@ -318,11 +328,22 @@ function Controls({ live, skippable }: { live: boolean; skippable: boolean }) {
         </div>
       )}
       <div className="np-buttons">
+        {!live && <button className="np-small" onClick={() => player.shuffleUpcoming()} aria-label="Shuffle what's next" title="Shuffle what's next"><Shuffle size={20} /></button>}
         <button onClick={() => player.previous()} aria-label="Previous" disabled={live}><SkipBack size={26} fill="currentColor" /></button>
         <button className="np-play" onClick={() => player.toggle()} aria-label={playing ? "Pause" : "Play"}>
-          {playing ? <Pause size={30} fill="currentColor" /> : <Play size={30} fill="currentColor" />}
+          {buffering && playing ? <Spinner size={28} /> : playing ? <Pause size={30} fill="currentColor" /> : <Play size={30} fill="currentColor" />}
         </button>
         <button onClick={() => player.next()} aria-label={skippable ? "Skip this song" : "Next"} disabled={live && !skippable}><SkipForward size={26} fill="currentColor" /></button>
+        {!live && (
+          <button className={`np-small ${repeat !== "off" ? "is-on" : ""}`} onClick={() => player.cycleRepeat()} aria-label={`Repeat: ${repeat}`} title={`Repeat: ${repeat}`}>
+            {repeat === "one" ? <Repeat1 size={20} /> : <Repeat size={20} />}
+          </button>
+        )}
+      </div>
+      <div className="np-extras">
+        <Devices />
+        <SleepTimer />
+        <Volume />
       </div>
     </div>
   );

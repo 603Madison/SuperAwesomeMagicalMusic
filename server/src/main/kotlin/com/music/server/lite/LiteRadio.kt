@@ -12,13 +12,13 @@ import com.music.server.sources.StoredSource
 import io.ktor.http.HttpHeaders
 import io.ktor.server.request.header
 
-/** Radio: the person's own stations, favourites, SiriusXM, Pandora stations and radio stations. */
+/** Radio: the person's own station, favourites, SiriusXM, Pandora stations and radio stations. */
 internal suspend fun Lite.radioPage() {
     val sources = services.sources.activeFor(user)
     val siriusXm = sources.filter { it.kind == SourceKind.SIRIUSXM }
     val radio = radioSource(sources)
     val ready = services.personalRadio.ready(user)
-    val personal = StationKind.entries.map { kind ->
+    val personal = listOf(StationKind.MINE).map { kind ->
         val track = art.outgoing(Stations.track(kind, user.displayName, user.username))
         val onAir = services.personalRadio.onAir(user, kind)?.current?.song?.track
         if (onAir != null) track.copy(artist = "On now: ${onAir.title} · ${onAir.artist}") else track
@@ -28,7 +28,7 @@ internal suspend fun Lite.radioPage() {
         h1("Radio")
         h2("Made for you")
         if (ready) tracks(personal, single = true, sub = { it.artist })
-        else notice("Play some music, and your own stations fill up with what you love.")
+        else notice("Play some music, and your own station fills up with what you love.")
         if (favorites.isNotEmpty()) {
             h2("Favourites")
             liveRows(this, favorites)

@@ -11,6 +11,10 @@ import com.music.server.sources.SourceKind
 import com.music.server.sources.StoredSource
 import com.music.server.ApiError
 import com.music.server.Services
+import com.music.server.discover.CuratedSummary
+import com.music.server.discover.out
+import com.music.server.playlists.PlaylistSummary
+import com.music.server.playlists.out
 import com.music.server.auth.requireUser
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -53,6 +57,10 @@ data class SearchResponse(
     val songs: List<ApiTrack> = emptyList(),
     val artists: List<ArtistSummary> = emptyList(),
     val albums: List<AlbumSummary> = emptyList(),
+    /** The person's own playlists with the words in their name. */
+    val playlists: List<PlaylistSummary> = emptyList(),
+    /** Playlists the server makes that it could mean ("2014": 2014's top hits). */
+    val curated: List<CuratedSummary> = emptyList(),
 )
 
 @Serializable
@@ -90,6 +98,8 @@ fun Route.musicRoutes(services: Services) {
         if (query.length > 200) throw ApiError.badRequest("That search is too long")
         val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 50) ?: 25
         val (groups, results) = services.browser.search(user, query, limit)
+        val playlists = services.playlists.named(user.id, query)
+        val curated = services.discover.search(user, query)
         val views = services.views
         call.respond(
             SearchResponse(
@@ -99,6 +109,8 @@ fun Route.musicRoutes(services: Services) {
                 songs = results.songs.map(views::track),
                 artists = results.artists.map(views::artist),
                 albums = results.albums.map(views::album),
+                playlists = playlists.map { it.out(services) },
+                curated = curated.map { it.out(services.artwork) },
             ),
         )
     }

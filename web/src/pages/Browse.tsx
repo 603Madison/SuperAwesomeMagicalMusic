@@ -1,20 +1,22 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ListPlus, Plus } from "lucide-react";
+import { ListPlus, Plus, Radio } from "lucide-react";
 import { api } from "../lib/api";
 import { duration, plural, trackKey } from "../lib/format";
 import { session, useSession } from "../lib/session";
 import type { Track } from "../lib/types";
 import { Artwork } from "../components/Artwork";
 import { AlbumCard, CardRow } from "../components/Cards";
+import { startStationFrom } from "../components/Favorite";
 import { NewPlaylistDialog, PlayButtons, TrackList } from "../components/TrackList";
-import { Empty, errorToast, Menu, Spinner, toast, useLoad } from "../components/ui";
+import { Button, Empty, errorToast, Menu, Spinner, toast, useLoad } from "../components/ui";
 
 /** An artist: their best-known songs, then their albums and singles, from all your sources. */
 export function ArtistView() {
   const [params] = useSearchParams();
   const id = params.get("id");
   const name = params.get("name");
+  const stations = useSession((s) => s.stationSource != null);
   const { data, error, loading } = useLoad(() => (id ? api.artist(id) : api.artistNamed(name ?? "")), [id, name]);
 
   if (loading && !data) return <div className="center-pad"><Spinner /></div>;
@@ -28,7 +30,10 @@ export function ArtistView() {
         <div className="playlist-hero-text">
           <span className="eyebrow">Artist</span>
           <h1>{artist.name}</h1>
-          <PlayButtons tracks={topSongs}><AddAll tracks={topSongs} /></PlayButtons>
+          <PlayButtons tracks={topSongs}>
+            {stations && <Button onClick={() => void startStationFrom(artist.name)}><Radio size={18} /> Start a station</Button>}
+            <AddAll tracks={topSongs} />
+          </PlayButtons>
         </div>
       </div>
       {topSongs.length > 0 && (

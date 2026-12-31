@@ -88,7 +88,7 @@ class EndToEndTest {
     fun `the person's own stations are listed, and play as radio stations`() = runBlocking {
         signInWithPassword()
         val stations = api.personalStations()
-        assertEquals(listOf("mine", "rewind", "discovery"), stations.map { it.kind })
+        assertEquals(listOf("mine"), stations.map { it.kind })
         val mine = stations.first().track
         assertTrue(mine.isPersonal && mine.isLive)
         assertTrue(stations.first().name.endsWith("’s Radio"))
@@ -217,6 +217,48 @@ class EndToEndTest {
         assertTrue(settings.signedIn)
         token = settings.token
         assertEquals("maddie", api.me().user.username)
+    }
+
+    @Test
+    fun `playlists are listed by when they were last played or changed, here or elsewhere`() = runBlocking {
+        signInWithPassword()
+        var now = 1_000L
+        val library = Library(db, api, clock = { now })
+        val winter = library.create("Winter")
+        now = 2_000
+        val autumn = library.create("Autumn")
+        now = 3_000
+        library.create("Zebra")
+        suspend fun names() = library.all.first().map { it.name }
+        assertEquals(listOf("Zebra", "Autumn", "Winter"), names())
+        // Adding a song puts it first at once, offline too; so does playing it.
+        now = 4_000
+        library.add(winter, listOf(ApiTrack(SourceType.YOUTUBE_MUSIC, "abc", "Paper Lanterns", "Velvet Satellites")))
+        assertEquals("Winter", names().first())
+        now = 5_000
+        library.played(autumn)
+        assertEquals("Autumn", names().first())
+        library.sync()
+        // Played on another device: known here after a sync, though its songs didn't change.
+        val maddie = services.users.byUsername("maddie")!!
+        Thread.sleep(5)
+        api.playlistPlayed(winter)
+        library.sync()
+        assertEquals("Winter", names().first())
+        assertEquals("Winter", services.playlists.list(maddie.id).first().name)
+    }
+
+    @Test
+    fun `Discover's playlists open, and a year finds its top hits`() = runBlocking {
+        signInWithPassword()
+        val sections = api.discover()
+        assertTrue(sections.any { s -> s.playlists.any { it.id == "hits-1980s" } })
+        val found = api.search("2014").curated
+        assertEquals("hits-2014", found.first().id)
+        val hits = api.curated("hits-2014")
+        assertEquals("Happy", hits.tracks.first().title)
+        // Plain songs: they go in playlists and are found in the person's own sources.
+        assertTrue(hits.tracks.all { it.isSong && !it.isLive })
     }
 
     @Test

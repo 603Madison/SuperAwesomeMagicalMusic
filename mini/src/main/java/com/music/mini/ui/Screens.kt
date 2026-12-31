@@ -13,6 +13,8 @@ import com.music.mini.Prefs
 import com.music.mini.R
 import com.music.mini.net.AlbumSummary
 import com.music.mini.net.ApiTrack
+import com.music.mini.net.CuratedSummary
+import com.music.mini.net.PlaylistSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -21,6 +23,21 @@ import java.text.DateFormat
 import java.util.Date
 
 // The app's screens, apart from signing in (SignInScreens.kt) and Now playing (NowPlayingScreen.kt).
+
+/** Starts a Pandora station from [artist], through the person's SiriusXM account. */
+fun Screen.startStation(source: String, artist: String) {
+    mini.tell("Starting a station from $artist…")
+    scope.launch {
+        try {
+            val started = mini.api.artistStation(source, artist)
+            if (started.tracks.isEmpty()) mini.tell("SiriusXM sent nothing for this station") else play(started.tracks, 0)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            mini.tell(problem(e))
+        }
+    }
+}
 
 /** Plays [tracks] from [index] and opens Now playing. */
 fun Screen.play(tracks: List<ApiTrack>, index: Int) {
@@ -69,6 +86,7 @@ fun Screen.songOptions(track: ApiTrack): List<Option> = buildList {
         add(Option("Go to the album") { host.push(TrackListScreen(track.album) { mini.api.album(null, track.album, track.artist).tracks }) })
     }
     if (track.artist.isNotBlank() && track.isSong) add(Option("Go to ${track.artist}") { host.push(ArtistScreen(null, track.artist)) })
+    mini.stationSource?.takeIf { track.artist.isNotBlank() && track.isSong }?.let { source -> add(Option("Start a station") { startStation(source, track.artist) }) }
 }
 
 fun Screen.albumRow(album: AlbumSummary): Row.Item = Row.Item(
@@ -92,13 +110,18 @@ class HomeScreen : ListScreen() {
             setRows(
                 listOf(
                     nowPlaying(),
-                    Row.Item("Search", "Songs, artists and albums") { host.push(SearchScreen()) },
                     Row.Item("Playlists") { host.push(PlaylistsScreen()) },
-                    Row.Item("Radio", "Your stations and favourites") { host.push(RadioScreen()) },
+                    Row.Item("Radio", "Your station and favourites") { host.push(RadioScreen()) },
+                    Row.Item("Search", "Songs, artists, albums, a year…") { host.push(SearchScreen()) },
                     Row.Item("Recently played") { host.push(RecentScreen()) },
+                    Row.Item("Discover", "Made for you, and top hits") { host.push(DiscoverScreen()) },
                     Row.Item("Settings") { host.push(SettingsScreen()) },
                 ),
             )
+            // Whether songs' options can offer a station (it takes a SiriusXM account).
+            scope.launch {
+                runCatching { mini.api.sources() }.onSuccess { all -> mini.stationSource = all.firstOrNull { it.kind == "SIRIUSXM" && it.enabled && !it.hidden }?.id }
+            }
             scope.launch {
                 mini.player.state.map { it.track?.key }.distinctUntilChanged().collect { updateRow(0, nowPlaying()) }
             }
@@ -178,6 +201,12 @@ class SearchScreen : ListScreen() {
         load("Searching for \"$query\"…") {
             val results = mini.api.search(query)
             buildList {
+                if (results.playlists.isNotEmpty() || results.curated.isNotEmpty()) {
+                    add(Row.Header("Playlists"))
+                    results.playlists.forEach { add(playlistRow(it)) }
+                    results.curated.forEach { add(curatedRow(it)) }
+                    if (results.top != null) add(Row.Header("Top result"))
+                }
                 results.top?.let { top ->
                     when {
                         top.artist != null -> add(Row.Item(top.artist.name, "Artist") { host.push(ArtistScreen(top.artist.id, top.artist.name)) })
@@ -203,6 +232,36 @@ class SearchScreen : ListScreen() {
     }
 }
 
+/** One of the person's playlists; playing it moves it to the top of the list. */
+fun Screen.playlistRow(playlist: PlaylistSummary): Row.Item =
+    Row.Item(playlist.name, if (playlist.count == 1) "1 song" else "${playlist.count} songs") {
+        host.push(
+            TrackListScreen(playlist.name, onPlay = { mini.scope.launch { runCatching { mini.api.playlistPlayed(playlist.id) } } }) {
+                mini.api.playlist(playlist.id).entries.map { it.track }
+            },
+        )
+    }
+
+fun Screen.curatedRow(playlist: CuratedSummary): Row.Item =
+    Row.Item(playlist.name, if (playlist.kind == "personal") "Made for you" else playlist.count?.let { "$it songs" }) {
+        host.push(TrackListScreen(playlist.name) { mini.api.curated(playlist.id).tracks })
+    }
+
+/** Playlists the server makes: for this person, and every decade's and year's top hits. */
+class DiscoverScreen : ListScreen() {
+    override val title = "Discover"
+
+    override fun onShown(first: Boolean) {
+        super.onShown(first)
+        if (first) {
+            load {
+                mini.api.discover().flatMap { section -> listOf(Row.Header(section.title)) + section.playlists.map { curatedRow(it) } }
+                    .ifEmpty { listOf(Row.Note("Nothing here yet")) }
+            }
+        }
+    }
+}
+
 class PlaylistsScreen : ListScreen() {
     override val title = "Playlists"
 
@@ -210,18 +269,14 @@ class PlaylistsScreen : ListScreen() {
         super.onShown(first)
         if (first) {
             load {
-                mini.api.playlists().map { playlist ->
-                    Row.Item(playlist.name, if (playlist.count == 1) "1 song" else "${playlist.count} songs") {
-                        host.push(TrackListScreen(playlist.name) { mini.api.playlist(playlist.id).entries.map { it.track } })
-                    }
-                }.ifEmpty { listOf(Row.Note("No playlists yet. Make some in the web player or the phone app.")) }
+                mini.api.playlists().map { playlistRow(it) }.ifEmpty { listOf(Row.Note("No playlists yet. Make some in the web player or the phone app.")) }
             }
         }
     }
 }
 
 /** Songs (a playlist, an album): OK plays from the one chosen. */
-class TrackListScreen(override val title: String, private val loader: suspend () -> List<ApiTrack>) : ListScreen() {
+class TrackListScreen(override val title: String, private val onPlay: () -> Unit = {}, private val loader: suspend () -> List<ApiTrack>) : ListScreen() {
     override val hasOptions = true
     private var tracks: List<ApiTrack> = emptyList()
 
@@ -230,14 +285,14 @@ class TrackListScreen(override val title: String, private val loader: suspend ()
         if (first) {
             load {
                 tracks = loader()
-                tracks.indices.map { songRow(tracks, it) }.ifEmpty { listOf(Row.Note("No songs here")) }
+                tracks.indices.map { i -> songRow(tracks, i).let { row -> Row.Item(row.title, row.detail, options = row.options) { onPlay(); row.onClick() } } }.ifEmpty { listOf(Row.Note("No songs here")) }
             }
         }
     }
 
     override fun screenOptions(): List<Option> = if (tracks.none { !it.isMissing }) emptyList() else listOf(
-        Option("Play all") { play(tracks, tracks.indexOfFirst { !it.isMissing }) },
-        Option("Shuffle") { tracks.filterNot { it.isMissing }.shuffled().let { play(it, 0) } },
+        Option("Play all") { onPlay(); play(tracks, tracks.indexOfFirst { !it.isMissing }) },
+        Option("Shuffle") { onPlay(); tracks.filterNot { it.isMissing }.shuffled().let { play(it, 0) } },
     )
 }
 
@@ -271,7 +326,7 @@ class ArtistScreen(private val id: String?, private val name: String) : ListScre
     }
 }
 
-/** The person's own stations (made by the server), then their favourite channels and stations. */
+/** The person's own station (made by the server), then their favourite channels and stations. */
 class RadioScreen : ListScreen() {
     override val title = "Radio"
 
@@ -286,7 +341,7 @@ class RadioScreen : ListScreen() {
                 buildList {
                     val stations = own.getOrDefault(emptyList())
                     if (stations.isNotEmpty()) {
-                        add(Row.Header("Your stations"))
+                        add(Row.Header("Made for you"))
                         stations.forEach { station ->
                             add(
                                 Row.Item(station.name, station.tagline.ifBlank { null } ?: if (station.ready) null else "Getting ready") {

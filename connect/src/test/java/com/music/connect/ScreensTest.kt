@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -117,9 +118,10 @@ class ScreensTest {
                 }
             }
         }
-        compose.onAllNodesWithText("Search").onFirst().assertExists()
-        save("search-offline$suffix")
-        compose.onNodeWithText("Playlists").performClickSafe()
+        // Home: the playlists are there with no connection.
+        waitForText("Late-night drive")
+        save("home-offline$suffix")
+        compose.onNodeWithText("Library").performClickSafe()
         // Loaded from the database off the main thread: wait for it rather than assume it's there.
         waitForText("Late-night drive")
         save("playlists$suffix")
@@ -127,7 +129,8 @@ class ScreensTest {
         // Loaded from the database off the main thread: wait for it rather than assume it's there.
         waitForText("Neon Tidepool")
         save("playlist$suffix")
-        compose.onNodeWithText("Settings").performClickSafe()
+        compose.onNodeWithText("Home").performClickSafe()
+        compose.onNodeWithContentDescription("Settings").performClickSafe()
         // Loaded from the database off the main thread: wait for it rather than assume it's there.
         waitForText("Bold text")
         save("settings$suffix")
@@ -157,6 +160,7 @@ class ScreensTest {
                     }
                 }
             }
+            compose.onNodeWithText("Search").performClick()
             compose.onNode(hasSetTextAction()).performTextInput("velvet satellites")
             waitForText("Top result")
             save("search")
@@ -167,6 +171,43 @@ class ScreensTest {
             waitForText("2 songs", substring = true)
             compose.onNodeWithText("Paper Lanterns").assertExists()
             save("album")
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun `Discover, a decade's hits, and a year in search`() {
+        val server = TestServer()
+        try {
+            val app = RuntimeEnvironment.getApplication()
+            val c = app.container
+            runBlocking {
+                val signedIn = ServerApi(OkHttpClient(), { server.base }, { null }).login(server.base, "maddie", "correct horse", "Test phone")
+                c.prefs.signIn(server.base, signedIn.token!!, signedIn.user, "Home music")
+                c.settings.first { it.token == signedIn.token }
+            }
+            val player = PlayerConnection(app) { server.base }
+            compose.setContent {
+                ConnectTheme {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        CompositionLocalProvider(LocalPlayer provides player) { MainScaffold() }
+                    }
+                }
+            }
+            compose.onNodeWithText("Discover").performClick()
+            waitForText("Through the decades")
+            save("discover")
+            compose.onNodeWithText("2020s top hits").performClick()
+            waitForText("Save to my playlists")
+            save("discover-decade")
+            compose.onNodeWithText("Save to my playlists").performClick()
+            compose.waitUntil(10_000) { runBlocking { c.library.all.first() }.isNotEmpty() }
+            compose.onNodeWithText("Search").performClick()
+            compose.onNode(hasSetTextAction()).performTextInput("2014")
+            waitForText("2014", substring = true)
+            waitForText("Playlists")
+            save("search-year")
         } finally {
             server.close()
         }
@@ -203,9 +244,11 @@ class ScreensTest {
                     }
                 }
             }
-            // The banner on Search's start opens it.
-            waitForText("Wrapped", substring = true)
-            compose.onAllNodesWithText("Wrapped", substring = true).onFirst().performClick()
+            // Home has what was played; Wrapped is in the Library.
+            waitForText("Recently played")
+            save("home")
+            compose.onNodeWithText("Library").performClick()
+            compose.onNodeWithText("Wrapped").performClick()
             waitForText("minutes of music", substring = true)
             compose.onNodeWithText("Play your story").assertExists()
             compose.onAllNodesWithText("Velvet Satellites").onFirst().assertExists()

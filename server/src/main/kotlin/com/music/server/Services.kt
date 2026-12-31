@@ -53,6 +53,8 @@ class Services(
     selfUrl: () -> String = { "http://127.0.0.1:${config.port}" },
     /** How SuperAwesomeMagicalOrchestrator's published keys are fetched (a stand-in in tests); null: with [orchestratorHttp]. */
     orchestratorFetch: (suspend (url: String) -> String)? = null,
+    /** Deezer's public catalog (a stand-in in tests). */
+    deezerUrl: String = com.music.server.discover.Deezer.BASE,
 ) : AutoCloseable {
     /** Every request the server makes, kept off places it mustn't reach (see [NetworkGuard]). */
     val http: OkHttpClient = http.newBuilder().addNetworkInterceptor(com.music.server.util.NetworkGuard.interceptor()).build()
@@ -136,6 +138,8 @@ class Services(
     val tunerRadio = com.music.server.tuner.TunerRadio(this)
     val missingFinder = com.music.server.playlists.MissingFinder(playlists, users, importer, scope)
     val personalRadio = com.music.server.radio.PersonalRadio(this)
+    /** The playlists the server makes: for each person, and every year's and decade's top hits. */
+    val discover = com.music.server.discover.Discover(this, com.music.server.discover.Deezer(this.http, deezerUrl))
     /** Listen: recognising songs, from the libraries it learns (kept in listen.db) and AudD. */
     val listen = com.music.server.listen.Listen(this, java.io.File(config.dataDir, "listen.db"))
     /** Sonos speakers and Music Assistant players as devices to play on, and the addresses they play from. */

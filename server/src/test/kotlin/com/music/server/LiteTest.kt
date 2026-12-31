@@ -239,7 +239,8 @@ class LiteTest {
 
         val radio = user.get("/lite/radio").bodyAsText()
         assertTrue(radio.contains("Madison’s Radio"))
-        assertTrue(radio.contains("Madison’s Discovery"))
+        // One station; the others are playlists, on Discover.
+        assertFalse(radio.contains("Madison’s Discovery"))
         val history = user.get("/lite/history").bodyAsText()
         assertTrue(history.contains("Let Down"))
         val wrapped = user.get("/lite/wrapped").bodyAsText()

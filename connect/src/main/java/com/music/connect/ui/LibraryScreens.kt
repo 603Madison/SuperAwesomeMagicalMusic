@@ -82,6 +82,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Along the top of the Library's screens. */
+@Composable
+internal fun LibraryTabs(current: String) {
+    val browse = LocalBrowse.current
+    Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("playlists" to "Playlists", "downloads" to "Downloads", "wrapped" to "Wrapped").forEach { (route, label) ->
+            FilterChip(selected = route == current, onClick = { if (route != current) browse?.library(route) }, label = { Text(label) })
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistsScreen(onOpen: (String) -> Unit) {
@@ -111,10 +122,11 @@ fun PlaylistsScreen(onOpen: (String) -> Unit) {
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refresh(byHand = true) }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize()) {
             item {
-                ScreenTitle("Playlists", if (playlists.isEmpty()) null else "${playlists.size} on this phone") {
+                ScreenTitle("Library", if (playlists.isEmpty()) null else "${playlists.size} playlists, the last used first") {
                     IconButton(onClick = { importing = true }) { Icon(Icons.Rounded.FileDownload, "Import a playlist") }
                     FilledTonalIconButton(onClick = { creating = true }) { Icon(Icons.Rounded.Add, "New playlist") }
                 }
+                LibraryTabs("playlists")
             }
             if (playlists.isEmpty()) {
                 item {
@@ -330,7 +342,7 @@ fun PlaylistScreen(id: String, onGone: () -> Unit) {
     val missing = entries.count { it.track.isMissing }
     var finding by remember { mutableStateOf(false) }
     fun played() {
-        scope.launch { runCatching { c.api.playlistPlayed(id) } }
+        scope.launch { c.library.played(id) }
     }
 
     var menu by remember { mutableStateOf(false) }
@@ -652,9 +664,10 @@ fun DownloadsScreen() {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             ScreenTitle(
-                "Downloads",
+                "Library",
                 if (done.isEmpty()) null else "${done.size} songs · ${"%.1f".format(done.sumOf { it.bytes } / 1_048_576.0)} MB · play with no connection",
             )
+            LibraryTabs("downloads")
         }
         if (done.isNotEmpty()) item {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

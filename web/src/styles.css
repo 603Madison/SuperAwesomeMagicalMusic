@@ -207,7 +207,33 @@ button.nav-playlist { border: 0; background: none; font: inherit; text-align: le
 .nav-playlist .artwork { border-radius: 8px; flex-shrink: 0; }
 .nav-playlist:hover { background: var(--surface-3); color: var(--text); }
 .nav-playlist.active { color: var(--text); background: var(--surface-3); }
-.sidebar-user { margin-top: auto; padding: 14px; color: var(--faint); font-size: 0.85rem; }
+.sidebar-user {
+  position: sticky; bottom: -12px; margin: auto -12px -12px; padding: 8px 12px 8px 26px;
+  display: flex; align-items: center; gap: 2px; background: var(--surface);
+  border-top: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
+  color: var(--faint); font-size: 0.85rem;
+}
+.sidebar-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-user .icon-btn.active { color: var(--primary); }
+.shell.is-barless { grid-template-rows: minmax(0, 1fr); }
+
+.home-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.home-tools { display: flex; gap: 4px; }
+.home-settings { display: none; }
+.section-link { display: inline-flex; align-items: center; gap: 4px; }
+.section-link svg { color: var(--faint); }
+.section-link:hover { color: var(--primary); }
+.tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.tile { display: flex; align-items: center; gap: 12px; min-width: 0; padding-right: 12px; background: var(--surface-2); border-radius: 14px; overflow: hidden; transition: background 0.15s; }
+.tile:hover { background: var(--surface-3); }
+.tile .artwork { border-radius: 0; flex-shrink: 0; }
+.tile-text { display: flex; flex-direction: column; min-width: 0; }
+.tile-title { font-weight: var(--w-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-sub { color: var(--muted); font-size: 0.82rem; }
+.artwork.curated-cover { color: #fff; font-weight: var(--w-bold); letter-spacing: -0.03em; line-height: 1; container-type: inline-size; }
+/* As big as the cover allows, whatever size the page draws it. */
+.curated-badge { font-size: 32cqw; }
+.curated-badge.is-long { font-size: 27cqw; }
 
 .content {
   grid-row: 1; overflow-y: auto; min-width: 0;
@@ -354,6 +380,8 @@ input:not([type="checkbox"]):not([type="range"]):focus, select:focus, textarea:f
 .tabs { display: flex; gap: 4px; padding: 4px; background: var(--surface-2); border-radius: 999px; margin-bottom: 16px; width: fit-content; }
 .tabs button { border: 0; background: none; padding: 8px 18px; border-radius: 999px; cursor: pointer; color: var(--muted); font-weight: var(--w-semibold); }
 .tabs button.is-active { background: var(--primary-container); color: var(--on-primary-container); }
+.library-tabs a { padding: 8px 18px; border-radius: 999px; color: var(--muted); font-weight: var(--w-semibold); }
+.library-tabs a.active { background: var(--primary-container); color: var(--on-primary-container); }
 
 /* ---------- Modals, menus, toasts ---------- */
 
@@ -672,13 +700,13 @@ input[type="range"]:disabled { cursor: default; opacity: 0.5; }
 }
 .np-hero { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: clamp(18px, 3vh, 32px); min-height: 0; }
 .np-art {
-  width: min(100%, 54vh, 560px); aspect-ratio: 1; border-radius: 22px; flex-shrink: 1; min-height: 0;
+  width: min(100%, 46vh, 560px); aspect-ratio: 1; border-radius: 22px; flex-shrink: 1; min-height: 0;
   transform: scale(0.88); transition: transform 0.7s cubic-bezier(0.2, 0.9, 0.25, 1), box-shadow 0.7s;
   box-shadow: 0 30px 70px -24px rgb(0 0 0 / 0.75), 0 0 140px -40px var(--np-accent);
 }
 .np-art.is-playing { transform: scale(1); box-shadow: 0 40px 90px -24px rgb(0 0 0 / 0.8), 0 0 160px -30px var(--np-accent); }
 .np-artwork { width: 100% !important; height: 100% !important; border-radius: 22px; }
-.np-meta { display: flex; flex-direction: column; gap: 6px; width: min(100%, 54vh, 560px); }
+.np-meta { display: flex; flex-direction: column; gap: 6px; width: min(100%, 46vh, 560px); }
 .np-meta-row { display: flex; align-items: center; gap: 12px; }
 .np-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .np-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
@@ -704,8 +732,7 @@ input[type="range"]:disabled { cursor: default; opacity: 0.5; }
 .np-fullscreen:hover, .np-fullscreen:focus-visible { opacity: 1; background: rgb(255 255 255 / 0.16); }
 
 /* In full screen the player bar is hidden, so the page has its own controls. */
-.np-controls { display: none; flex-direction: column; align-items: center; gap: 14px; width: min(100%, 54vh, 560px); }
-.np.is-fullscreen .np-controls { display: flex; }
+.np-controls { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(100%, 46vh, 560px); }
 .np-progress { display: flex; align-items: center; gap: 12px; width: 100%; font-size: 0.75rem; color: var(--faint); font-variant-numeric: tabular-nums; }
 .np-progress input {
   /* A tall, invisible hit area (for fingers) around a thin line. */
@@ -729,6 +756,13 @@ input[type="range"]:disabled { cursor: default; opacity: 0.5; }
 .np-buttons button { border: 0; background: none; color: #fff; cursor: pointer; display: grid; place-items: center; opacity: 0.9; }
 .np-buttons button:disabled { opacity: 0.3; cursor: default; }
 .np-buttons .np-play { width: 68px; height: 68px; border-radius: 50%; background: #fff; color: #140d18; opacity: 1; transition: transform 0.15s; }
+.np-buttons .np-small { opacity: 0.65; }
+.np-buttons .np-small:hover, .np-buttons .np-small.is-on { opacity: 1; }
+.np-buttons .np-small.is-on { color: var(--np-accent); }
+.np-extras { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.np-extras .icon-btn { color: var(--muted); }
+.np-extras .icon-btn:hover { background: rgb(255 255 255 / 0.1); color: #fff; }
+.np-leave { right: auto !important; left: 20px; }
 .np-buttons .np-play:hover { transform: scale(1.05); }
 .np.is-fullscreen .np-body { padding-top: clamp(32px, 7vh, 80px); padding-bottom: clamp(32px, 7vh, 80px); }
 
@@ -827,7 +861,7 @@ input[type="range"]:disabled { cursor: default; opacity: 0.5; }
   .np-view-cover .np-side > :not(.np-tabs) { display: none; }
   .np-view-cover .np-tabs { align-self: center; }
   .np-view-cover .np-hero { justify-content: center; }
-  .np-view-cover .np-art, .np-view-cover .np-meta, .np-view-cover .np-controls { width: min(100%, 58vh, 620px); }
+  .np-view-cover .np-art, .np-view-cover .np-meta, .np-view-cover .np-controls { width: min(100%, 50vh, 620px); }
 }
 
 /* The song in small, above its lyrics or queue on narrow screens. */
@@ -849,7 +883,9 @@ input[type="range"]:disabled { cursor: default; opacity: 0.5; }
   .np-view-cover .np-side { flex: 0 0 auto; order: -1; }
   .np-view-cover .np-side > :not(.np-tabs) { display: none; }
   .np-view-cover .np-hero { flex: 1; justify-content: center; }
-  .np-view-lyrics .np-hero, .np-view-queue .np-hero { display: none; }
+  /* The lyrics or queue, with the controls under them. */
+  .np-view-lyrics .np-hero, .np-view-queue .np-hero { order: 1; flex: 0 0 auto; }
+  .np-view-lyrics .np-art, .np-view-queue .np-art, .np-view-lyrics .np-meta, .np-view-queue .np-meta, .np-view-lyrics .np-extras, .np-view-queue .np-extras { display: none; }
   .np-view-lyrics .np-mini, .np-view-queue .np-mini { display: flex; }
   .np-art, .np-meta, .np-controls { width: min(100%, 78vw, 46vh, 460px); }
   .np-fullscreen { top: 16px; right: 16px; }
@@ -948,7 +984,12 @@ input[type="range"]:disabled { cursor: default; opacity: 0.5; }
     border-top: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
     overflow: hidden;
   }
-  .brand, .sidebar-playlists, .sidebar-user, .nav-now, .nav-wrapped, .nav-listen { display: none; }
+  .brand, .sidebar-playlists, .sidebar-user { display: none; }
+  .home-settings { display: grid; }
+  .tile-grid { grid-template-columns: 1fr 1fr; }
+  .tile { gap: 9px; }
+  .tile .artwork { width: 52px !important; height: 52px !important; }
+  .shell.is-barless { grid-template-rows: minmax(0, 1fr) 0 60px; }
   .nav-link { flex-direction: column; gap: 2px; padding: 6px 10px; font-size: 0.68rem; border-radius: 14px; }
   .nav-link.active { background: none; color: var(--primary); }
   .content { grid-row: 1; }
@@ -965,15 +1006,15 @@ input[type="range"]:disabled { cursor: default; opacity: 0.5; }
   .two-col { grid-template-columns: 1fr; }
   .inline-form { flex-direction: column; align-items: stretch; }
   h1 { font-size: 1.6rem; }
-  .playlist-hero { gap: 16px; }
+  .playlist-hero { flex-direction: column; align-items: flex-start; gap: 16px; }
   .playlist-hero .artwork { width: 140px !important; height: 140px !important; }
   .playlist-hero-text h1 { font-size: 1.8rem; }
   .np-body { padding: 12px 16px 10px; gap: 12px; }
   .np-art, .np-meta, .np-controls { width: min(100%, 84vw, 40vh, 400px); }
   .np-art { border-radius: 18px; }
   .np-artwork { border-radius: 18px; }
-  /* The phone's player bar has no progress or skip buttons: the song's page has them. */
-  .np-view-cover .np-controls { display: flex; gap: 10px; }
+  .np-controls { gap: 10px; }
+  .np-extras .volume { display: none; }
   .np-buttons { gap: 36px; }
   .np-buttons .np-play { width: 60px; height: 60px; }
   .np-titles h1 { font-size: 1.45rem; }
@@ -1147,7 +1188,7 @@ input[type="range"]:disabled { cursor: default; opacity: 0.5; }
 .theme-swatch { width: 26px; height: 26px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25); }
 
 /* Made for you: the person's own stations, each in its own colours. */
-.made-for-you { margin-bottom: 8px; }
+.made-for-you { margin-bottom: 24px; }
 .personal-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
 .personal-card { position: relative; border-radius: 20px; overflow: hidden; color: #fff; background: linear-gradient(135deg, var(--hero-a), var(--hero-b)); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
 .personal-card.personal-rewind { background: linear-gradient(135deg, #b4471a, #6a3fd6); }

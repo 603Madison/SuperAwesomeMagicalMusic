@@ -21,12 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.IconButton
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
@@ -37,7 +37,9 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,6 +69,7 @@ import com.music.connect.net.AlbumSummary
 import com.music.connect.net.ApiTrack
 import com.music.connect.net.ArtistPage
 import com.music.connect.net.ArtistSummary
+import com.music.connect.net.PlaylistSummary
 import com.music.connect.net.SearchResponse
 import com.music.connect.net.TopResult
 import kotlinx.coroutines.delay
@@ -79,7 +82,16 @@ class Browse(private val nav: NavHostController) {
 
     fun album(id: String?, title: String? = null, artist: String? = null) = nav.navigate("album?" + params("id" to id, "title" to title, "artist" to artist))
 
-    fun wrapped() = nav.navigate("wrapped")
+    /** One of the playlists the server makes. */
+    fun curated(id: String) = nav.navigate("discover/${Uri.encode(id)}")
+
+    fun playlist(id: String) = nav.navigate("playlist/${Uri.encode(id)}")
+
+    /** One of the Library's screens (playlists, downloads, wrapped): Back leads to its playlists. */
+    fun library(route: String) = nav.navigate(route) {
+        popUpTo("playlists") { inclusive = route == "playlists" }
+        launchSingleTop = true
+    }
 
     /** Listen: what's playing around you ([start]: straight away). */
     fun listen(start: Boolean = true) = nav.navigate("listen?start=${if (start) "1" else "0"}")
@@ -143,15 +155,11 @@ fun SearchScreen() {
             // Listen: what's playing around you (it needs the server).
             if (online) IconButton(onClick = { browse?.listen() }) { Icon(Icons.Rounded.GraphicEq, "Listen: what's playing around you?", tint = MaterialTheme.colorScheme.primary) }
         }
-        SearchField(query, { query = it }, if (online) "Artists, albums, songs" else "Search your downloads", busy = busy)
+        SearchField(query, { query = it }, if (online) "Artists, albums, songs, a year…" else "Search your downloads", busy = busy)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp)) }
         LazyColumn(Modifier.fillMaxSize()) {
             if (query.isBlank()) {
-                if (online) item(key = "wrapped") {
-                    val browse = LocalBrowse.current
-                    WrappedBanner { browse?.wrapped() }
-                }
-                item { Empty("Search all your music", "Artists, albums and songs from your library and every service on your server.", Icons.Rounded.Search) }
+                item { Empty("Search all your music", "Artists, albums and songs from your library and every service on your server. Try a year too: “2014”, or “80s”.", Icons.Rounded.Search) }
             }
             offline?.let { songs ->
                 item { SectionTitle("Downloaded") }
@@ -162,8 +170,15 @@ fun SearchScreen() {
             }
             results?.let { r ->
                 val songs = r.allSongs
-                if (r.top == null && songs.isEmpty() && r.artists.isEmpty() && r.albums.isEmpty()) {
+                if (r.top == null && songs.isEmpty() && r.artists.isEmpty() && r.albums.isEmpty() && r.playlists.isEmpty() && r.curated.isEmpty()) {
                     item { Empty("Nothing found for “${r.query}”", "Try other words, or check your sources on the server.") }
+                }
+                if (r.playlists.isNotEmpty() || r.curated.isNotEmpty()) item(key = "playlists") {
+                    SectionTitle("Playlists")
+                    LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(r.playlists, key = { "p-${it.id}" }) { OwnPlaylistTile(it) }
+                        items(r.curated, key = { it.id }) { CuratedTile(it) }
+                    }
                 }
                 r.top?.let { top ->
                     item(key = "top") {
@@ -298,16 +313,26 @@ private fun AlbumTile(album: AlbumSummary, showArtist: Boolean, size: Dp = 136.d
     }
 }
 
+@Composable
+private fun OwnPlaylistTile(playlist: PlaylistSummary, size: Dp = 136.dp) {
+    val browse = LocalBrowse.current
+    Column(Modifier.width(size + 16.dp).clickable { browse?.playlist(playlist.id) }.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Artwork(playlist.artwork.firstOrNull(), size, corner = 16.dp)
+        Text(playlist.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("${playlist.count} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
 /** Loads a page from the server, which artists and albums need. */
 @Composable
-private fun <T> rememberPage(vararg keys: Any?, load: suspend () -> T): Pair<T?, String?> {
+internal fun <T> rememberPage(vararg keys: Any?, load: suspend () -> T): Pair<T?, String?> {
     val c = appContainer()
     val online by c.online.collectAsState()
     var page by remember { mutableStateOf<T?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(*keys, online) {
         if (page != null) return@LaunchedEffect
-        if (!online) { error = "Artists and albums need a connection"; return@LaunchedEffect }
+        if (!online) { error = "This needs a connection"; return@LaunchedEffect }
         error = null
         try {
             page = load()
@@ -324,6 +349,7 @@ fun ArtistScreen(id: String?, name: String?) {
     val player = LocalPlayer.current
     val downloaded by c.downloads.doneKeys.collectAsState(initial = emptySet())
     val playing by player.state.collectAsState()
+    val stations by c.stationSource.collectAsState()
     val (page, error) = rememberPage(id, name) { c.api.artist(id, name) }
     if (page == null) {
         Loading(error, "Couldn't open this artist")
@@ -337,6 +363,11 @@ fun ArtistScreen(id: String?, name: String?) {
                 Artwork(p.artist.artworkUrl, 168.dp, corner = 84.dp)
                 Text(p.artist.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                 PlayRow(p.topSongs)
+                if (stations != null) OutlinedButton(onClick = { startStation(c, player, p.artist.name) }) {
+                    Icon(Icons.Rounded.Radio, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Start a station")
+                }
             }
         }
         if (p.topSongs.isNotEmpty()) {
@@ -401,7 +432,7 @@ fun AlbumScreen(id: String?, title: String?, artist: String?) {
 
 /** Play, shuffle, download and add to a playlist, for a list of songs. */
 @Composable
-private fun PlayRow(tracks: List<ApiTrack>) {
+internal fun PlayRow(tracks: List<ApiTrack>) {
     val c = appContainer()
     val player = LocalPlayer.current
     val scope = rememberCoroutineScope()
@@ -419,7 +450,7 @@ private fun PlayRow(tracks: List<ApiTrack>) {
 }
 
 @Composable
-private fun Loading(error: String?, title: String) {
+internal fun Loading(error: String?, title: String) {
     if (error != null) {
         Column {
             BackBar(LocalBack.current)

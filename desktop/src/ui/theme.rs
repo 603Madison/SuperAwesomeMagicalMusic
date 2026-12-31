@@ -259,7 +259,12 @@ window, tooltip {{ font-size: 11.25pt; }}
 .side-list > row:hover {{ background: {surface3}; color: {text}; }}
 .side-list > row:selected {{ background: {surface3}; color: {text}; }}
 .side-list .mosaic, .side-list .artwork {{ border-radius: 8px; }}
-.sidebar-user {{ color: {faint}; font-size: 0.85em; margin: 12px 24px; }}
+.sidebar-user {{ color: {faint}; font-size: 0.85em; }}
+.sidebar-foot {{ padding: 8px 14px 8px 24px; color: {muted}; }}
+.home-tile {{ padding: 0 12px 0 0; border-radius: 14px; background: {card}; box-shadow: 0 0 0 1px alpha({outline}, 0.6); }}
+.home-tile:hover {{ background: {surface3}; }}
+.home-tile .artwork {{ border-radius: 14px 0 0 14px; }}
+.on-colour {{ color: white; }}
 
 /* Page titles and headings, as the web player's. */
 .page-title {{ font-size: 2em; font-weight: 700; letter-spacing: -0.02em; }}

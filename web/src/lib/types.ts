@@ -133,7 +133,28 @@ export interface SearchResults {
   songs: Track[];
   artists: ArtistSummary[];
   albums: AlbumSummary[];
+  /** The person's own playlists with the words in their name. */
+  playlists?: PlaylistSummary[];
+  /** Playlists the server makes that it could mean ("2014": 2014's top hits). */
+  curated?: CuratedSummary[];
 }
+
+/** A playlist the server makes. Its cover is its songs', or its badge ("80s") on its colours. */
+export interface CuratedSummary {
+  id: string;
+  name: string;
+  description: string;
+  kind: "personal" | "decade" | "year";
+  /** Null while its songs are being picked. */
+  count?: number | null;
+  durationMs?: number | null;
+  artwork: string[];
+  badge?: string | null;
+  colors: string[];
+}
+
+export interface CuratedSection { title: string; playlists: CuratedSummary[] }
+export interface CuratedPlaylist { summary: CuratedSummary; tracks: Track[] }
 
 export interface ArtistPage {
   artist: ArtistSummary;

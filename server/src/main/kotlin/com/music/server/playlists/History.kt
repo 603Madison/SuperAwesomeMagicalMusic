@@ -55,6 +55,11 @@ class HistoryStore(private val db: Database) {
         query("SELECT * FROM history WHERE user_id = ? AND played_at >= ? AND played_at < ? ORDER BY played_at", userId, from, to) { it.listen() }
     }
 
+    /** Every artist in the person's history, as their songs name them. */
+    suspend fun artists(userId: String): Set<String> = db.read {
+        query("SELECT DISTINCT json_extract(track, '$.artist') AS artist FROM history WHERE user_id = ?", userId) { it.stringOrNull("artist") }.filterNotNull().toSet()
+    }
+
     /** When the first listen kept was, if there is one. */
     suspend fun first(userId: String): Long? = db.read {
         one("SELECT MIN(played_at) AS first FROM history WHERE user_id = ?", userId) { it.longOrNull("first") }

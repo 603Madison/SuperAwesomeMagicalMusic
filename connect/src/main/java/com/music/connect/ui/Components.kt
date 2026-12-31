@@ -1,6 +1,5 @@
 package com.music.connect.ui
 
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.SatelliteAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
@@ -64,10 +65,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -89,7 +90,9 @@ import com.music.connect.playback.MediaItems
 import com.music.connect.playback.PlayerConnection
 import com.music.connect.ui.theme.LocalBackdrop
 import com.music.player.quality.NetworkClass
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 val LocalPlayer = compositionLocalOf<PlayerConnection> { error("No player") }
 
@@ -183,6 +186,7 @@ fun TrackMenu(track: ApiTrack, downloaded: Boolean, extraActions: List<Pair<Stri
     val scope = rememberCoroutineScope()
     val browse = LocalBrowse.current
     val online by c.online.collectAsState()
+    val stationSource by c.stationSource.collectAsState()
     var open by remember { mutableStateOf(false) }
     var addTo by remember { mutableStateOf(false) }
     Box {
@@ -209,10 +213,23 @@ fun TrackMenu(track: ApiTrack, downloaded: Boolean, extraActions: List<Pair<Stri
                     MenuRow("Go to album", Icons.Rounded.Album) { open = false; browse.album(null, title = album, artist = track.artist) }
                 }
             }
+            if (stationSource != null && online && (track.isSong || track.isStationTrack) && track.artist.isNotBlank()) {
+                MenuRow("Start a station", Icons.Rounded.Radio) { open = false; startStation(c, player, track.artist) }
+            }
             extraActions.forEach { (label, action) -> MenuRow(label, null) { open = false; action() } }
         }
     }
     if (addTo) AddToPlaylistDialog(listOf(track)) { addTo = false }
+}
+
+/** Starts a Pandora station from [artist] (in the app's own scope: the menu it came from is gone by then). */
+internal fun startStation(c: Container, player: PlayerConnection, artist: String) {
+    c.tell("Starting a station from $artist…")
+    c.scope.launch {
+        runCatching { c.startStation(artist) }
+            .onSuccess { tracks -> withContext(Dispatchers.Main) { player.play(tracks) } }
+            .onFailure { c.tell(it.message ?: "Couldn't start the station") }
+    }
 }
 
 @Composable
@@ -243,16 +260,20 @@ fun AddToPlaylistDialog(tracks: List<ApiTrack>, onDone: () -> Unit) {
                         }
                     }
                     items(playlists, key = { it.id }) { p ->
-                        Text(
-                            p.name,
+                        Row(
                             Modifier.fillMaxWidth().clickable {
                                 scope.launch {
                                     c.library.add(p.id, tracks)
                                     c.tell(if (tracks.size == 1) "Added to ${p.name}" else "Added ${tracks.size} songs to ${p.name}")
                                     onDone()
                                 }
-                            }.padding(vertical = 12.dp),
-                        )
+                            }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Artwork(p.artwork.firstOrNull(), 40.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -329,8 +350,9 @@ fun Backdrop(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
  * other apps head their screens.
  */
 @Composable
-fun ScreenTitle(title: String, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+fun ScreenTitle(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 8.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }

@@ -34,7 +34,7 @@ fn search_start() -> gtk::Box {
     status(
         "samm-search-symbolic",
         "Search all your music",
-        "Artists, albums and songs from your library and every service on your server.",
+        "Artists, albums and songs from your library and every service on your server. Try a year too: “2014”, or “80s”.",
     )
 }
 
@@ -42,7 +42,7 @@ pub fn search_page() -> adw::NavigationPage {
     let content = page_box();
     content.append(&page_title("Search", ""));
     let entry = gtk::SearchEntry::builder()
-        .placeholder_text("Artists, albums, songs")
+        .placeholder_text("Artists, albums, songs, a year…")
         .search_delay(300)
         .margin_bottom(6)
         .build();
@@ -96,13 +96,24 @@ pub fn search_page() -> adw::NavigationPage {
 }
 
 fn show_results(into: &gtk::Box, query: &str, found: SearchResults) {
-    if found.top.is_none() && found.songs.is_empty() && found.artists.is_empty() && found.albums.is_empty() {
+    if found.top.is_none() && found.songs.is_empty() && found.artists.is_empty() && found.albums.is_empty() && found.playlists.is_empty() && found.curated.is_empty() {
         into.append(&status(
             "samm-search-symbolic",
             &format!("Nothing found for “{query}”"),
             "Try other words, or check your sources in Preferences.",
         ));
         return;
+    }
+    if !found.playlists.is_empty() || !found.curated.is_empty() {
+        into.append(&heading("Playlists"));
+        let grid = card_grid();
+        for playlist in &found.playlists {
+            grid.append(&playlist_card(playlist));
+        }
+        for playlist in &found.curated {
+            grid.append(&crate::ui::discover::curated_card(playlist));
+        }
+        into.append(&grid);
     }
     let songs = Rc::new(found.songs.clone());
     // The top result beside the first songs, as on the web.
@@ -269,7 +280,7 @@ fn album_grid(albums: &[AlbumSummary]) -> gtk::FlowBox {
 
 /// A page's top, as the web player's: the cover, a small label over the name, a line, and the
 /// buttons.
-fn hero(cover: gtk::Widget, eyebrow: &str, title: &str, line: &str, buttons: &impl IsA<gtk::Widget>) -> gtk::Box {
+pub fn hero(cover: gtk::Widget, eyebrow: &str, title: &str, line: &str, buttons: &impl IsA<gtk::Widget>) -> gtk::Box {
     let row = gtk::Box::builder().spacing(28).margin_top(8).margin_bottom(18).build();
     cover.add_css_class("hero");
     row.append(&cover);
@@ -340,6 +351,12 @@ pub fn artist_page(id: Option<String>, name: String) -> adw::NavigationPage {
             let buttons = play_buttons(songs.clone());
             if !songs.is_empty() {
                 buttons.append(&add_all_button(&songs));
+            }
+            if crate::ui::radio::can_start_stations() {
+                let station = button(Some("samm-radio-symbolic"), "Start a station", "ghost");
+                let name = found.artist.name.clone();
+                station.connect_clicked(move |_| crate::ui::radio::start_artist_station(&name));
+                buttons.append(&station);
             }
             into.append(&hero(
                 artwork(found.artist.artwork_url.as_deref(), 200, true),
@@ -413,18 +430,26 @@ pub fn album_page(id: Option<String>, title: String, artist: String) -> adw::Nav
 
 // ---- Playlists ----
 
+/// One of your playlists: who shares it, else how many songs, under its name.
+fn playlist_card(playlist: &PlaylistSummary) -> gtk::Button {
+    let line = playlist.shared_note().unwrap_or_else(|| count(playlist.count as usize, "song"));
+    let (id, name) = (playlist.id.clone(), playlist.name.clone());
+    card_with(&mosaic(&playlist.artwork, CARD_ART), false, &playlist.name, &line, move || ctx().open_playlist(&id, &name))
+}
+
 pub fn playlists_page() -> adw::NavigationPage {
     let content = page_box();
     let top = gtk::Box::builder().spacing(12).build();
-    let title = page_title("Playlists", "");
+    let title = page_title("Library", "");
     title.set_hexpand(true);
     top.append(&title);
     // Import, and New playlist.
     top.append(&crate::ui::playlists::header_actions());
     content.append(&top);
+    content.append(&crate::ui::window::library_tabs("Library"));
     let holder = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
     content.append(&holder);
-    let (page, _) = nav_page("Playlists", &scrolled(&content));
+    let (page, _) = nav_page("Library", &scrolled(&content));
     let Some(api) = ctx().api() else { return page };
     load_into(
         &holder,
@@ -439,17 +464,8 @@ pub fn playlists_page() -> adw::NavigationPage {
                 return;
             }
             let grid = card_grid();
-            for playlist in playlists {
-                // As the web's cards: who shares it, else how many songs.
-                let line = playlist.shared_note().unwrap_or_else(|| count(playlist.count as usize, "song"));
-                let (id, name) = (playlist.id.clone(), playlist.name.clone());
-                grid.append(&card_with(
-                    &mosaic(&playlist.artwork, CARD_ART),
-                    false,
-                    &playlist.name,
-                    &line,
-                    move || ctx().open_playlist(&id, &name),
-                ));
+            for playlist in &playlists {
+                grid.append(&playlist_card(playlist));
             }
             into.append(&grid);
         },

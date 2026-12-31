@@ -104,7 +104,7 @@ class EndToEndTest {
         // A playlist made elsewhere is there.
         val song = runBlocking { mini.api.search("neon").songs.first() }
         call("POST", "/api/playlists", """{"name":"Road trip","tracks":[${ApiJson.encodeToString(ApiTrack.serializer(), song)}]}""", token = phone)
-        activity.press(KeyEvent.KEYCODE_3)
+        activity.press(KeyEvent.KEYCODE_2)
         waitFor("playlists") { activity.focusedTitle == "Road trip" }
         activity.press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTrue(activity.top is TrackListScreen)

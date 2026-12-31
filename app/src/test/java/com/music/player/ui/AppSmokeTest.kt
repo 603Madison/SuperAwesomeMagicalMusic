@@ -46,10 +46,11 @@ class AppSmokeTest {
 
     @Test
     fun everyTabRenders() {
-        compose.onNodeWithText("Songs, artists, albums").assertIsDisplayed()
-
-        openTab("Playlists")
+        // Opens on the playlists.
         compose.onNodeWithText("New playlist", useUnmergedTree = true).assertIsDisplayed()
+
+        openTab("Search")
+        compose.onNodeWithText("Songs, artists, albums").assertIsDisplayed()
 
         openTab("Radio")
         compose.onNodeWithText("Sign in to SiriusXM in Settings", substring = true).assertIsDisplayed()

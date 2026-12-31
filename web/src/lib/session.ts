@@ -7,15 +7,20 @@ interface Session {
   user: User | null;
   /** Still finding out whether someone is signed in. */
   loading: boolean;
-  /** The person's playlists, for the sidebar and "add to playlist". */
+  /** The person's playlists, the last played or changed first: for the sidebar, "add to playlist" and the rest. */
   playlists: PlaylistSummary[];
   /** Their favourite live channels and stations. */
   favorites: Track[];
   /** Their top channels and stations (favourites played lately first), for the sidebar. */
   topStations: Track[];
+  /** The SiriusXM account that starts Pandora stations from an artist, when there is one. */
+  stationSource: string | null;
 }
 
-export const useSession = create<Session>(() => ({ config: null, user: null, loading: true, playlists: [], favorites: [], topStations: [] }));
+export const useSession = create<Session>(() => ({ config: null, user: null, loading: true, playlists: [], favorites: [], topStations: [], stationSource: null }));
+
+const usedAt = (p: PlaylistSummary) => Math.max(p.playedAt ?? 0, p.updatedAt);
+const recentFirst = (playlists: PlaylistSummary[]) => [...playlists].sort((a, b) => usedAt(b) - usedAt(a));
 
 /** Identifies a live channel or station, on the source it's from. */
 export const liveKey = (track: Track) => `${track.via ?? ""}|${track.source}:${track.sourceId}`;
@@ -31,6 +36,7 @@ export const session = {
       void session.refreshPlaylists();
       void session.refreshFavorites();
       void session.refreshTopStations();
+      void session.findStationSource();
     }
   },
 
@@ -39,16 +45,17 @@ export const session = {
     void session.refreshPlaylists();
     void session.refreshFavorites();
     void session.refreshTopStations();
+    void session.findStationSource();
   },
 
   async signOut() {
     await api.logout().catch(() => undefined);
-    useSession.setState({ user: null, playlists: [], favorites: [], topStations: [] });
+    useSession.setState({ user: null, playlists: [], favorites: [], topStations: [], stationSource: null });
   },
 
   async refreshPlaylists() {
     try {
-      useSession.setState({ playlists: await api.playlists() });
+      useSession.setState({ playlists: recentFirst(await api.playlists()) });
     } catch {
       // Shown as empty; the page itself reports errors.
     }
@@ -70,10 +77,19 @@ export const session = {
     }
   },
 
-  /** A playlist started playing: it moves to the top of the sidebar, here and on other devices. */
+  async findStationSource() {
+    try {
+      const sxm = (await api.sources()).find((s) => s.kind === "SIRIUSXM" && s.enabled && !s.hidden);
+      useSession.setState({ stationSource: sxm?.id ?? null });
+    } catch {
+      // Songs' menus don't offer a station.
+    }
+  },
+
+  /** A playlist started playing: it moves to the top of the list, here and on other devices. */
   playlistPlayed(id: string) {
     const now = Date.now();
-    useSession.setState({ playlists: useSession.getState().playlists.map((p) => (p.id === id ? { ...p, playedAt: now } : p)) });
+    useSession.setState({ playlists: recentFirst(useSession.getState().playlists.map((p) => (p.id === id ? { ...p, playedAt: now } : p))) });
     api.playlistPlayed(id).catch(() => undefined);
   },
 

@@ -134,6 +134,7 @@ class ScreenshotsTest {
         )
         origins().value = mapOf(queue[0].key to PlaybackOrigin(SourceType.JELLYFIN, "Jellyfin · FLAC (original file)", kbps = 1411))
 
+        compose.onAllNodesWithText("Search").onFirst().performClick()
         compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("velvet satellites")
         waitForText("Top result")
         waitForText("Songs")

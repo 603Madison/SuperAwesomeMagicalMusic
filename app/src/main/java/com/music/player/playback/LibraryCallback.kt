@@ -349,6 +349,7 @@ class LibraryCallback(
     internal suspend fun expand(mediaId: String): Pair<List<Track>, Int>? {
         LibraryIds.parseTrack(mediaId)?.let { return listOf(it) to 0 }
         LibraryIds.parsePlaylist(mediaId)?.let { (id, index) ->
+            container.playlists.played(id)
             val all = container.playlists.entries(id)
             val start = all.getOrNull(index ?: 0)
             val tracks = all.filter { !it.isMissing }

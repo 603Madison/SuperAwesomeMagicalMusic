@@ -335,6 +335,13 @@ reached. The token is kept sealed, like the sources' passwords.
   Anyone with the link can read what the tools show (your sources' names, your history, SiriusXM's
   log); remove it under **Signed in on** if it leaks.
 
+## Discover's charts
+
+The hits of each year and decade come with the server (`src/main/resources/discover/charts.tsv`),
+so nobody's listening is involved and nothing is fetched to show them. `samm-server make-charts
+<file>` makes the file again, from Wikipedia's lists of Billboard year-end singles (CC BY-SA 4.0) and
+Deezer's public API; run it when a new year's chart is out. It takes a while.
+
 ## Develop
 
 ```sh

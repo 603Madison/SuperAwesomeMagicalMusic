@@ -24,14 +24,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 // ---- The start, search, artists, albums and songs ----
 
 internal suspend fun Lite.homePage() {
-    val playlists = services.playlists.list(user.id).sortedByDescending { maxOf(it.playedAt ?: 0, it.updatedAt) }.take(6)
+    val playlists = services.playlists.list(user.id).take(6)
     val favorites = services.liveFavorites.list(user.id).take(8).map(art::outgoing)
     page("") {
         h1("Hello, ${user.displayName.ifBlank { user.username }.substringBefore(' ')}")
         searchForm("")
-        el("ul", "class" to "menu") {
-            for ((href, label) in HOME_LINKS) el("li") { a(href, label) }
-        }
         if (playlists.isNotEmpty()) {
             h2("Your playlists")
             playlistRows(this, playlists)
@@ -40,12 +37,17 @@ internal suspend fun Lite.homePage() {
             h2("Favourite stations")
             liveRows(this, favorites)
         }
+        h2("Everything else")
+        el("ul", "class" to "menu") {
+            for ((href, label) in HOME_LINKS) el("li") { a(href, label) }
+        }
     }
 }
 
 private val HOME_LINKS = listOf(
-    "/lite/playlists" to "Playlists",
+    "/lite/playlists" to "All playlists",
     "/lite/radio" to "Radio",
+    "/lite/discover" to "Discover",
     "/lite/now" to "Now playing",
     "/lite/history" to "History",
     "/lite/heard" to "Recently heard",
@@ -56,7 +58,7 @@ private val HOME_LINKS = listOf(
 
 internal fun Html.searchForm(query: String) {
     el("form", "action" to "/lite/search", "method" to "get", "class" to "search", "role" to "search") {
-        empty("input", "type" to "search", "name" to "q", "value" to query, "placeholder" to "Songs, artists, albums, stations", "aria-label" to "Search")
+        empty("input", "type" to "search", "name" to "q", "value" to query, "placeholder" to "Songs, artists, albums, a year…", "aria-label" to "Search")
         el("button", "class" to "btn", "type" to "submit") { text("Search") }
     }
 }
@@ -151,7 +153,7 @@ internal suspend fun Lite.searchPage() {
     val sources = services.sources.activeFor(user)
     val found = coroutineScope {
         val music = async { services.browser.search(user, query, 20).results }
-        val playlists = async { services.playlists.list(user.id).filter { it.name.contains(query, ignoreCase = true) }.take(10) }
+        val playlists = async { services.playlists.named(user.id, query) }
         val favorites = async { services.liveFavorites.list(user.id).filter { it.title.contains(query, ignoreCase = true) }.map(art::outgoing) }
         val channels = async {
             sources.filter { it.kind == SourceKind.SIRIUSXM }.flatMap { source ->
@@ -173,9 +175,15 @@ internal suspend fun Lite.searchPage() {
     val songs = found.music.songs.map(views::track)
     val artists = found.music.artists.map(views::artist)
     val albums = found.music.albums.map(views::album)
+    val curated = services.discover.search(user, query)
     page("“$query”") {
         h1("Search")
         searchForm(query)
+        if (found.playlists.isNotEmpty() || curated.isNotEmpty()) {
+            h2("Playlists")
+            playlistRows(this, found.playlists)
+            curatedRows(this, curated)
+        }
         if (top != null) {
             h2("Top result")
             when {
@@ -196,15 +204,11 @@ internal suspend fun Lite.searchPage() {
             h2("Albums")
             albumRows(this, albums)
         }
-        if (found.playlists.isNotEmpty()) {
-            h2("Your playlists")
-            playlistRows(this, found.playlists)
-        }
         if (found.live.isNotEmpty()) {
             h2("Radio")
             liveRows(this, found.live)
         }
-        if (top == null && songs.isEmpty() && artists.isEmpty() && albums.isEmpty() && found.playlists.isEmpty() && found.live.isEmpty()) {
+        if (top == null && songs.isEmpty() && artists.isEmpty() && albums.isEmpty() && found.playlists.isEmpty() && curated.isEmpty() && found.live.isEmpty()) {
             notice("Nothing found. Try fewer words, or check the spelling.")
         }
     }
@@ -216,11 +220,13 @@ internal suspend fun Lite.artistPage() {
         ?: params["name"]?.trim()?.takeIf { it.isNotEmpty() && it.length < 300 }?.let { BrowseKey.artist(TrackMatcher.primaryArtist(it)) }
         ?: throw ApiError.badRequest("Which artist?")
     val view = services.views.artistPage(services.browser.artist(user, key))
+    val station = siriusXmSource()
     page(view.artist.name) {
         el("div", "class" to "head") {
             cover(view.artist.artworkUrl, 96, "cv round big")
             h1(view.artist.name)
         }
+        stationLink(this, station, view.artist.name)
         if (view.topSongs.isNotEmpty()) {
             h2("Popular")
             playAll(view.topSongs.firstOrNull())
@@ -269,6 +275,7 @@ internal suspend fun Lite.songPage() {
     val playlistId = call.request.queryParameters["pl"]
     val entryId = call.request.queryParameters["e"]
     val favorite = favoriteState(track)
+    val station = if (live) null else siriusXmSource()
     page(track.title) {
         el("div", "class" to "head") {
             cover(track.artworkUrl, 96, "cv big")
@@ -292,6 +299,7 @@ internal suspend fun Lite.songPage() {
             }
         }
         if (!live) el("p") { a("/lite/add?t=$token", "Add to a playlist", "btn") }
+        stationLink(this, station, track.artist)
         if (playlistId != null && entryId != null) {
             post("/lite/playlist/${playlistId.encodeURLParameter()}/remove") {
                 hidden("e", entryId)
@@ -300,6 +308,13 @@ internal suspend fun Lite.songPage() {
         }
         favoriteForm(this, track, favorite, "/lite/song?t=$token")
     }
+}
+
+/** The person's SiriusXM account, which starts Pandora stations from an artist; null without one. */
+private suspend fun Lite.siriusXmSource(): String? = services.sources.activeFor(user).firstOrNull { it.kind == SourceKind.SIRIUSXM }?.id
+
+private fun Lite.stationLink(h: Html, source: String?, artist: String) = with(h) {
+    if (source != null && artist.isNotBlank()) el("p") { a(url("/lite/radio/pandora", "src" to source, "q" to artist), "Start a station", "btn") }
 }
 
 /** Whether a live channel or station is a favourite; null when it can't be one (songs, Pandora tracks). */
@@ -458,7 +473,7 @@ internal suspend fun Lite.nowPage() {
 // ---- Playlists ----
 
 internal suspend fun Lite.playlistsPage() {
-    val playlists = services.playlists.list(user.id).sortedBy { it.name.lowercase() }
+    val playlists = services.playlists.list(user.id)
     page("Playlists") {
         h1("Playlists")
         doneNotice(doneMessage())
@@ -525,7 +540,7 @@ internal suspend fun Lite.removeFromPlaylist() {
 internal suspend fun Lite.addPage() {
     val track = LiteTracks.decode(call.request.queryParameters["t"]) ?: throw ApiError.notFound("That link is broken")
     val token = LiteTracks.token(track)
-    val playlists = services.playlists.list(user.id).sortedByDescending { it.updatedAt }
+    val playlists = services.playlists.list(user.id)
     page("Add to a playlist") {
         h1("Add to a playlist")
         el("p") {

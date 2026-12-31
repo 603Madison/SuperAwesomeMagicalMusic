@@ -13,12 +13,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,12 +55,34 @@ import androidx.navigation.navArgument
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
+    Tab("home", "Home", Icons.Rounded.Home),
     Tab("search", "Search", Icons.Rounded.Search),
     Tab("radio", "Radio", Icons.Rounded.Radio),
-    Tab("playlists", "Playlists", Icons.AutoMirrored.Rounded.QueueMusic),
-    Tab("downloads", "Downloads", Icons.Rounded.DownloadForOffline),
-    Tab("settings", "Settings", Icons.Rounded.Settings),
+    Tab("playlists", "Library", Icons.AutoMirrored.Rounded.QueueMusic),
+    Tab("discover", "Discover", Icons.Rounded.Explore),
 )
+
+/** Which tab [route] is part of; null when it's opened from anywhere (an artist, an album). */
+private fun tabOf(route: String?): String? = when (route?.substringBefore('/')?.substringBefore('?')) {
+    "home", "settings" -> "home"
+    "search" -> "search"
+    "radio" -> "radio"
+    "playlists", "playlist", "downloads", "wrapped" -> "playlists"
+    "discover" -> "discover"
+    else -> null
+}
+
+/** Goes to a tab, as it was left; the tab one's already on goes back to its start. */
+private fun NavHostController.toTab(tab: String) {
+    if (tabOf(currentDestination?.route) == tab) {
+        if (popBackStack(tab, inclusive = false)) return
+    }
+    navigate(tab) {
+        popUpTo("home") { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
 
 @Composable
 fun MainScaffold() {
@@ -76,6 +98,10 @@ fun MainScaffold() {
             c.openRoute.value = null
         }
     }
+    // Whether songs' menus can offer a station (it takes a SiriusXM account).
+    val online by c.online.collectAsState()
+    val token = c.settings.collectAsState().value.token
+    LaunchedEffect(online, token) { if (online) c.findStationSource() }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val browse = remember(nav) { Browse(nav) }
@@ -101,14 +127,8 @@ private fun Shell(nav: NavHostController, route: String?, snackbar: SnackbarHost
                     ) {
                         tabs.forEach { tab ->
                             NavigationBarItem(
-                                selected = route?.startsWith(tab.route) == true,
-                                onClick = {
-                                    nav.navigate(tab.route) {
-                                        popUpTo("search") { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
+                                selected = tabOf(route) == tab.route,
+                                onClick = { nav.toTab(tab.route) },
                                 icon = { Icon(tab.icon, null) },
                                 label = { Text(tab.label) },
                             )
@@ -128,7 +148,10 @@ private fun Shell(nav: NavHostController, route: String?, snackbar: SnackbarHost
 
 @Composable
 private fun Routes(nav: NavHostController) {
-    NavHost(nav, startDestination = "search") {
+    NavHost(nav, startDestination = "home") {
+        composable("home") { HomeScreen(onOpenPlaylist = { nav.navigate("playlist/$it") }, onTab = { nav.toTab(it) }, onSettings = { nav.navigate("settings") }) }
+        composable("discover") { DiscoverScreen() }
+        composable("discover/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { back -> CuratedScreen(back.arguments?.getString("id").orEmpty()) }
         composable("search") { SearchScreen() }
         composable("radio") { RadioScreen() }
         composable("playlists") { PlaylistsScreen(onOpen = { nav.navigate("playlist/$it") }) }

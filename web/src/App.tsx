@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
-import { AudioLines, History as HistoryIcon, ListMusic, Radio as RadioIcon, Search as SearchIcon, Settings as SettingsIcon, Shield, Disc3, Sparkles } from "lucide-react";
+import { Compass, House, ListMusic, Radio as RadioIcon, Search as SearchIcon, Settings as SettingsIcon, Shield } from "lucide-react";
 import { liveKey, session, useSession } from "./lib/session";
 import { favoriteOf, playFavorite } from "./components/Favorite";
 import { usePlayer } from "./player/player";
-import { connect } from "./player/connect";
+import { connect, useRemote } from "./player/connect";
 import { PlayerBar, useKeyboardShortcuts } from "./components/PlayerBar";
 import { Queue } from "./components/Queue";
 import { Spinner, Toasts } from "./components/ui";
@@ -12,6 +12,8 @@ import { Artwork, Mosaic } from "./components/Artwork";
 import { Login, safeReturn } from "./pages/Login";
 import { ConnectApp } from "./pages/ConnectApp";
 import { LinkDevice } from "./pages/LinkDevice";
+import { Home } from "./pages/Home";
+import { CuratedDetail, Discover } from "./pages/Discover";
 import { Search } from "./pages/Search";
 import { AlbumView, ArtistView } from "./pages/Browse";
 import { PlaylistDetail, Playlists } from "./pages/Playlists";
@@ -51,12 +53,13 @@ function Shell() {
   const user = useSession((s) => s.user)!;
   const playlists = useSession((s) => s.playlists);
   const stations = useSession((s) => s.topStations);
-  // The ones played most recently (on any device) first, then the rest by name.
-  const recent = [...playlists].sort((a, b) => (b.playedAt ?? 0) - (a.playedAt ?? 0) || a.name.localeCompare(b.name));
   const playingStation = usePlayer((s) => { const f = favoriteOf(s.queue[s.index]?.track); return f ? liveKey(f) : null; });
   const [queueOpen, setQueueOpen] = useState(false);
   const hasTrack = usePlayer((s) => s.index >= 0);
   const location = useLocation();
+  const remote = useRemote();
+  // Now playing has its own controls: the bar would be a second set (unless it's for another device).
+  const barless = location.pathname === "/now-playing" && !remote;
   useKeyboardShortcuts();
   // This browser is one of the person's devices while it's open (see player/connect).
   useEffect(() => {
@@ -76,21 +79,19 @@ function Shell() {
   }, [playingStation, playingNow]);
 
   return (
-    <div className={`shell ${queueOpen ? "with-queue" : ""} ${hasTrack ? "" : "no-track"}`}>
+    <div className={`shell ${queueOpen ? "with-queue" : ""} ${hasTrack ? "" : "no-track"} ${barless ? "is-barless" : ""}`}>
       <nav className="sidebar" aria-label="Main">
         <div className="brand">
           <img src="/icon.png" alt="" width={32} height={32} />
           <span>SuperAwesome<wbr />MagicalMusic</span>
         </div>
-        <NavLink to="/" end className="nav-link"><SearchIcon size={20} /> <span>Search</span></NavLink>
-        <NavLink to="/now-playing" className="nav-link nav-now"><Disc3 size={20} /> <span>Now playing</span></NavLink>
+        <NavLink to="/" end className="nav-link"><House size={20} /> <span>Home</span></NavLink>
+        <NavLink to="/search" className="nav-link"><SearchIcon size={20} /> <span>Search</span></NavLink>
         <NavLink to="/radio" className="nav-link"><RadioIcon size={20} /> <span>Radio</span></NavLink>
-        <NavLink to="/listen" className="nav-link nav-listen"><AudioLines size={20} /> <span>Listen</span></NavLink>
-        <NavLink to="/playlists" end className="nav-link"><ListMusic size={20} /> <span>Playlists</span></NavLink>
-        <NavLink to="/history" className="nav-link"><HistoryIcon size={20} /> <span>History</span></NavLink>
-        <NavLink to="/wrapped" className="nav-link nav-wrapped"><Sparkles size={20} /> <span>Wrapped</span></NavLink>
-        <NavLink to="/settings" className="nav-link"><SettingsIcon size={20} /> <span>Settings</span></NavLink>
-        {user.role === "ADMIN" && <NavLink to="/admin" className="nav-link"><Shield size={20} /> <span>Admin</span></NavLink>}
+        <NavLink to="/playlists" className={({ isActive }) => `nav-link ${isActive || ["/history", "/wrapped"].includes(location.pathname) ? "active" : ""}`}>
+          <ListMusic size={20} /> <span>Library</span>
+        </NavLink>
+        <NavLink to="/discover" className="nav-link"><Compass size={20} /> <span>Discover</span></NavLink>
         {stations.length > 0 && (
           <div className="sidebar-playlists sidebar-stations">
             <h3>Your radio</h3>
@@ -105,7 +106,7 @@ function Shell() {
         {playlists.length > 0 && (
           <div className="sidebar-playlists">
             <h3>Your playlists</h3>
-            {recent.map((p) => (
+            {playlists.map((p) => (
               <NavLink key={p.id} to={`/playlists/${p.id}`} className="nav-playlist">
                 <Mosaic urls={p.artwork} size={32} />
                 <span>{p.name}</span>
@@ -113,12 +114,19 @@ function Shell() {
             ))}
           </div>
         )}
-        <div className="sidebar-user">{user.displayName}</div>
+        <div className="sidebar-user">
+          <span className="sidebar-name">{user.displayName}</span>
+          {user.role === "ADMIN" && <NavLink to="/admin" className="icon-btn" aria-label="Admin" title="Admin"><Shield size={18} /></NavLink>}
+          <NavLink to="/settings" className="icon-btn" aria-label="Settings" title="Settings"><SettingsIcon size={18} /></NavLink>
+        </div>
       </nav>
 
       <main className="content">
         <Routes>
-          <Route path="/" element={<Search />} />
+          <Route path="/" element={<HomeOrSearch />} />
+          <Route path="/search" element={<Search />} />
+          <Route path="/discover" element={<Discover />} />
+          <Route path="/discover/:id" element={<CuratedDetail />} />
           <Route path="/artist" element={<ArtistView />} />
           <Route path="/album" element={<AlbumView />} />
           <Route path="/now-playing" element={<NowPlaying />} />
@@ -135,7 +143,13 @@ function Shell() {
       </main>
 
       {queueOpen && <aside className="queue-panel" aria-label="Queue"><Queue onClose={() => setQueueOpen(false)} /></aside>}
-      <PlayerBar queueOpen={queueOpen} onToggleQueue={() => setQueueOpen((o) => !o)} />
+      {!barless && <PlayerBar queueOpen={queueOpen} onToggleQueue={() => setQueueOpen((o) => !o)} />}
     </div>
   );
+}
+
+/** Searches were at the front page before (`/?q=…`): old links and bookmarks still work. */
+function HomeOrSearch() {
+  const { search } = useLocation();
+  return new URLSearchParams(search).has("q") ? <Navigate to={`/search${search}`} replace /> : <Home />;
 }

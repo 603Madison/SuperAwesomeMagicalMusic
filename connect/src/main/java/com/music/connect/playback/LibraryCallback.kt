@@ -16,17 +16,18 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.music.connect.Container
 import com.music.connect.net.ApiTrack
+import com.music.connect.net.CuratedSummary
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What Android Auto (and other media browsers) can browse: playlists (which work offline), your
- * downloads, and radio (SiriusXM channels and radio stations, online). Choosing a song in a list
+ * downloads, radio (SiriusXM channels and radio stations, online) and Discover's playlists. Choosing a song in a list
  * plays the whole list from it. Search goes to the server, or to your downloads offline.
  */
 @OptIn(UnstableApi::class)
@@ -82,7 +83,21 @@ class LibraryCallback(
                 folder(PLAYLISTS, "Playlists"),
                 folder(DOWNLOADS, "Downloads"),
                 folder(RADIO, "Radio"),
+                folder(DISCOVER, "Discover"),
             )
+            // Made for the person first; the decades and years in folders of their own.
+            parentId == DISCOVER -> online {
+                c.api.discover().flatMap { section ->
+                    if (section.playlists.any { it.kind == "personal" }) section.playlists.map(::curatedFolder) else listOf(folder("$SECTION${section.title}", section.title))
+                }
+            }
+            parentId.startsWith(SECTION) -> online {
+                c.api.discover().firstOrNull { it.title == parentId.removePrefix(SECTION) }?.playlists.orEmpty().map(::curatedFolder)
+            }
+            parentId.startsWith(CURATED) -> online {
+                val id = parentId.removePrefix(CURATED)
+                c.api.curated(id).tracks.mapIndexed { i, t -> browseItem("$IN_CURATED$id:$i", t) }
+            }
             parentId == PLAYLISTS -> c.library.all.first().map { folder("$PLAYLIST${it.id}", it.name, "${it.count} songs") }
             parentId.startsWith(PLAYLIST) -> {
                 val id = parentId.removePrefix(PLAYLIST)
@@ -157,11 +172,18 @@ class LibraryCallback(
             .filter { t -> words.all { w -> "${t.title} ${t.artist} ${t.album.orEmpty()}".lowercase().contains(w) } }
     }
 
-    /** An artist's best-known songs, or an album, when the search's top result is one. */
+    /** A playlist, a year's top hits, or an artist's best-known songs or an album, when the search's top result is one. */
     private suspend fun spoken(query: String): List<ApiTrack>? {
         if (!c.network.state.value.isOnline) return null
         return runCatching {
-            val top = c.api.search(query).top ?: return null
+            val found = c.api.search(query)
+            // One of their playlists by its name, or a year's or decade's top hits.
+            found.playlists.firstOrNull { it.name.equals(query.trim(), ignoreCase = true) }?.let { p ->
+                c.library.played(p.id)
+                return@runCatching c.library.entriesNow(p.id).map { it.track }.filter { !it.isMissing }
+            }
+            found.curated.firstOrNull { it.kind != "personal" || it.name.equals(query.trim(), ignoreCase = true) }?.let { return@runCatching c.api.curated(it.id).tracks }
+            val top = found.top ?: return null
             when {
                 top.artist != null -> c.api.artist(top.artist.id).topSongs
                 top.album != null -> c.api.album(top.album.id).tracks
@@ -225,8 +247,12 @@ class LibraryCallback(
             val entries = c.library.entriesNow(id)
             val start = entries.getOrNull(index)?.track
             val playable = entries.map { it.track }.filter { !it.isMissing }
-            c.scope.launch { runCatching { c.api.playlistPlayed(id) } }
+            c.scope.launch { c.library.played(id) }
             return playable.map { MediaItems.playable(it, server, ::art) } to playable.indexOf(start).coerceAtLeast(0)
+        }
+        if (mediaId.startsWith(IN_CURATED)) {
+            val (id, index) = mediaId.removePrefix(IN_CURATED).let { it.substringBeforeLast(':') to (it.substringAfterLast(':').toIntOrNull() ?: 0) }
+            return c.api.curated(id).tracks.map { MediaItems.playable(it, server, ::art) } to index
         }
         if (mediaId.startsWith(IN_DOWNLOADS)) {
             val index = mediaId.removePrefix(IN_DOWNLOADS).toIntOrNull() ?: 0
@@ -237,6 +263,8 @@ class LibraryCallback(
 
     private fun browseItem(id: String, track: ApiTrack): MediaItem =
         MediaItem.Builder().setMediaId(id).setMediaMetadata(MediaItems.metadata(track, ::art)).build()
+
+    private fun curatedFolder(p: CuratedSummary) = folder("$CURATED${p.id}", p.name, p.count?.let { "$it songs" })
 
     private fun folder(id: String, title: String, subtitle: String? = null): MediaItem = MediaItem.Builder()
         .setMediaId(id)
@@ -270,6 +298,10 @@ class LibraryCallback(
         const val IN_DOWNLOADS = "indl:"
         const val RADIO = "radio"
         const val FAVORITES = "favorites"
+        const val DISCOVER = "discover"
+        const val CURATED = "curated:"
+        const val IN_CURATED = "incur:"
+        private const val SECTION = "discover-section:"
         private const val SXM = "sxm:"
         private const val LOCAL_RADIO = "localradio:"
     }

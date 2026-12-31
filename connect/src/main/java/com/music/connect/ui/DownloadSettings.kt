@@ -144,7 +144,7 @@ internal fun SmartDownloadSettings(settings: Settings) {
     val c = appContainer()
     val scope = rememberCoroutineScope()
     val downloads by c.downloads.all.collectAsState(initial = emptyList())
-    var names by remember { mutableStateOf(mapOf("mine" to "Radio", "rewind" to "Rewind", "discovery" to "Discovery")) }
+    var names by remember { mutableStateOf(mapOf("mine" to "Your station", "rewind" to "Rewind: loved, not played lately", "discovery" to "New songs by artists you love")) }
     var confirmOff by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -167,7 +167,7 @@ internal fun SmartDownloadSettings(settings: Settings) {
                 onSuccess = {
                     when {
                         it.skipped -> null
-                        it.wanted == 0 -> "Your stations have no songs to keep yet: they learn from what you listen to."
+                        it.wanted == 0 -> "There are no songs to keep yet: they come from what you listen to."
                         else -> buildString {
                             append("${it.queued} new")
                             if (it.letGo > 0) append(", ${it.letGo} let go")
@@ -182,7 +182,7 @@ internal fun SmartDownloadSettings(settings: Settings) {
 
     ToggleRow(
         "Smart downloads",
-        "Keeps the top songs of your own stations on the phone to play with no connection, and swaps them as your listening changes.",
+        "Keeps the songs picked for you on the phone to play with no connection, and swaps them as your listening changes.",
         settings.smartDownloads,
     ) { on ->
         if (on) {
@@ -198,7 +198,7 @@ internal fun SmartDownloadSettings(settings: Settings) {
     }
 
     if (settings.smartDownloads) {
-        Text("Stations", style = MaterialTheme.typography.bodyLarge)
+        Text("Songs from", style = MaterialTheme.typography.bodyLarge)
         com.music.connect.data.SmartDownloads.STATIONS.forEach { id ->
             val on = id in settings.smartStations
             ToggleRow(names[id] ?: id, "${mine.count { it.origin == Downloads_SMART + id }} songs kept", on) { v ->
@@ -208,7 +208,7 @@ internal fun SmartDownloadSettings(settings: Settings) {
                 }
             }
         }
-        ChoiceRow("Songs per station", "${settings.smartSongsPerStation}", SONG_STEPS.map { it to "$it" }) { v ->
+        ChoiceRow("Songs from each", "${settings.smartSongsPerStation}", SONG_STEPS.map { it to "$it" }) { v ->
             scope.launch { c.prefs.update { it.copy(smartSongsPerStation = v) }; refresh() }
         }
         ChoiceRow("Room to use", limitLabel(settings.smartLimitMb), LIMIT_STEPS.map { it to limitLabel(it) }) { v ->
@@ -224,7 +224,7 @@ internal fun SmartDownloadSettings(settings: Settings) {
             Text(if (working) "Looking…" else "Update now")
         }
         Text(
-            "Uses the download quality and Wi-Fi setting above, and the storage you chose. It looks again every few hours, and a song that leaves a station stays a few days first. Songs you download yourself, or take off, are never swapped.",
+            "Uses the download quality and Wi-Fi setting above, and the storage you chose. It looks again every few hours, and a song that's no longer picked stays a few days first. Songs you download yourself, or take off, are never swapped.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -233,7 +233,7 @@ internal fun SmartDownloadSettings(settings: Settings) {
         AlertDialog(
             onDismissRequest = { confirmOff = false },
             title = { Text("Turn off smart downloads?") },
-            text = { Text("${mine.size} songs from your stations are on the phone. Keep them as your own downloads, or remove them?") },
+            text = { Text("${mine.size} songs picked for you are on the phone. Keep them as your own downloads, or remove them?") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmOff = false

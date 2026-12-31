@@ -15,9 +15,13 @@ view, no Chromium: a 5 MB program that starts at once.
   installing.
 - **Carry on elsewhere**: while music plays, the orchestrator is told the song, so your other
   devices can offer it. Preferences › **Show what I'm playing on my other devices** turns it off.
+- **Home**: the playlists you used last, your radio, and what you played lately. **Library** holds
+  your playlists, History and Wrapped.
+- **Discover**: playlists made from what you play, and the biggest songs of every decade since the
+  1950s and every year since 2000. Search finds them ("2014", "80s"); save any to your playlists.
 - **Search** artists, albums and songs from your library and every service on your server, with
   artist and album pages, Play on the top result, and **Listen** a click away.
-- **Your playlists**, from every device. Make, import (a Spotify, Apple Music, Tidal, Deezer,
+- **Your playlists**, from every device, the last used first. Make, import (a Spotify, Apple Music, Tidal, Deezer,
   YouTube or ListenBrainz link, a list typed or pasted, a CSV file, or a playlist on your Subsonic
   server), rename, reorder, export (CSV) and delete them; **share** one with people on your server
   (or leave one shared with you), see who added each song, and look again for the songs that
@@ -26,7 +30,7 @@ view, no Chromium: a 5 MB program that starts at once.
 - **History**, from every device, a hundred at a time, and clearing it; and your **Wrapped**: the
   year's minutes, top songs, artists, albums and stations, when you listen, where it came from and
   its highlights, any year, and the story to play through, a slide at a time.
-- **Radio**: your own stations (Made for you), your favourite channels and stations, every SiriusXM
+- **Radio**: your own station (Made for you), your favourite channels and stations, every SiriusXM
   channel (with what's on), Pandora artist stations (start one from any artist), and local and
   internet radio (what's popular in your country, near you, or by name, your FM tuner's stations
   among them). Star them to keep them, here and everywhere.
@@ -36,8 +40,9 @@ view, no Chromium: a 5 MB program that starts at once.
 - **Now playing**, as the web player's: the cover large and the page washed in its colours, the
   song's artist and album a click away, its **lyrics** following the song (the line being sung
   big and bright; click a line to play from there), **Up next** (play from, move, remove, clear),
-  and on live radio the song on the channel (with its lyrics) and what it played before. Open it
-  from the song in the player bar or the sidebar; full screen from its corner.
+  and on live radio the song on the channel (with its lyrics) and what it played before. It has
+  every control, so the player bar steps aside while it's open. Open it from the song in the player
+  bar; full screen from its corner.
 - **Song details**: where it's from, the copy your server picked (format, bitrate, quality cap),
   what GStreamer decodes (codec, sample rate, bits) and the volume levelling applied.
 - **Your devices**: the app is one of them, like the web player and the phone app. The devices

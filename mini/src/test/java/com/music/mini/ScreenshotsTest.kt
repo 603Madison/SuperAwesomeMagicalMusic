@@ -92,7 +92,6 @@ class ScreenshotsTest {
         activity.press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals("Now playing", activity.focusedTitle)
         activity.press(KeyEvent.KEYCODE_DPAD_DOWN)
-        activity.press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals("Playlists", activity.focusedTitle)
         // The highlighted row's text is dark on the highlight.
         val row = activity.focusedView as android.view.ViewGroup

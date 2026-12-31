@@ -45,6 +45,9 @@ class Mini(private val context: Context) {
 
     var player: MiniPlayer = ControllerPlayer(context) { prefs.server }
 
+    /** The SiriusXM account that starts Pandora stations from an artist; null when there isn't one (or it isn't known yet). */
+    @Volatile var stationSource: String? = null
+
     /** When the sleep timer stops the music (0 when it's off). */
     val sleepAt = MutableStateFlow(0L)
     private var sleep: Job? = null

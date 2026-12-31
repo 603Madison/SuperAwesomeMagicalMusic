@@ -149,6 +149,13 @@ class PersonalRadio(private val services: Services) {
         return Programmer(kind).top(taste, discovery, store.recent(user.id), count, services.clock()).map { it.track }
     }
 
+    /** Songs [user] hasn't heard, from the artists they love (for Discover). */
+    suspend fun newFromLoved(user: User): List<ApiTrack> {
+        val taste = taste(user)
+        if (taste.isEmpty) return emptyList()
+        return taste.pool(Rotation.DISCOVERY, discoveryNow(user, taste)).map { it.track }
+    }
+
     /** The new songs found for [user], looked for now if they aren't kept (a few seconds, once in half a day). */
     private suspend fun discoveryNow(user: User, taste: Taste): List<ApiTrack> {
         val kept = discoveries[user.id]

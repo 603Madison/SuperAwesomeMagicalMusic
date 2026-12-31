@@ -5,7 +5,7 @@ import { api } from "../lib/api";
 import type { SearchResults, TopResult, Track } from "../lib/types";
 import { TrackList } from "../components/TrackList";
 import { Artwork } from "../components/Artwork";
-import { AlbumCard, albumLink, ArtistCard, artistLink, CardRow } from "../components/Cards";
+import { AlbumCard, albumLink, ArtistCard, artistLink, CardRow, CuratedCard, PlaylistCard } from "../components/Cards";
 import { Button, Empty, errorToast, Spinner } from "../components/ui";
 import { trackKey } from "../lib/format";
 import { player } from "../player/player";
@@ -53,13 +53,15 @@ export function Search() {
 
   const songs = results?.songs ?? [];
   const shown = allSongs ? songs : songs.slice(0, SONGS_AT_FIRST);
-  const nothing = results && !results.top && !songs.length && !results.artists.length && !results.albums.length;
+  const playlists = results?.playlists ?? [];
+  const curated = results?.curated ?? [];
+  const nothing = results && !playlists.length && !curated.length && !results.top && !songs.length && !results.artists.length && !results.albums.length;
 
   return (
     <div className="page">
       <form className="search-box" onSubmit={(e) => { e.preventDefault(); setParams(text.trim() ? { q: text.trim() } : {}); }}>
         <SearchIcon size={20} aria-hidden />
-        <input ref={input} type="search" placeholder="Artists, albums, songs…" value={text} onChange={(e) => setText(e.target.value)} aria-label="Search" />
+        <input ref={input} type="search" placeholder="Artists, albums, songs, playlists, a year…" value={text} onChange={(e) => setText(e.target.value)} aria-label="Search" />
         {loading && <Spinner size={18} />}
         <button type="button" className="search-listen" onClick={() => navigate("/listen?start=1")} aria-label="Listen: what's playing around you?" title="Listen: what's playing around you?">
           <AudioLines size={20} />
@@ -67,8 +69,18 @@ export function Search() {
       </form>
 
       {error && <div className="notice notice-error">{error}</div>}
-      {!query && <Empty icon={<SearchIcon size={40} />} title="Search all your music">Artists, albums and songs from your library and every service you can use.</Empty>}
+      {!query && <Empty icon={<SearchIcon size={40} />} title="Search all your music">Artists, albums and songs from your library and every service you can use. Try a year too: “2014”, or “80s”.</Empty>}
       {nothing && <Empty title={`Nothing found for “${results.query}”`}>Try other words, or check your sources in Settings.</Empty>}
+
+      {(playlists.length > 0 || curated.length > 0) && (
+        <section>
+          <h2 className="section-title">Playlists</h2>
+          <CardRow>
+            {playlists.map((p) => <PlaylistCard key={p.id} playlist={p} />)}
+            {curated.map((p) => <CuratedCard key={p.id} playlist={p} />)}
+          </CardRow>
+        </section>
+      )}
 
       {results && (results.top || songs.length > 0) && (
         <div className="search-top">

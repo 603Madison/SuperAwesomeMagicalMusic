@@ -144,7 +144,9 @@ fun Route.radioRoutes(services: Services) {
             val user = call.requireUser(services)
             val ready = radio.ready(user)
             call.respond(
-                StationKind.entries.map { kind ->
+                // One station; Rewind and Discovery are playlists now, on Discover. (Their stations
+                // still play for older apps, and where they were kept as favourites.)
+                listOf(StationKind.MINE).map { kind ->
                     PersonalStationView(
                         track = art.outgoing(Stations.track(kind, user.displayName, user.username)),
                         kind = kind.id,

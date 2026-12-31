@@ -148,6 +148,7 @@ pub fn wrapped_page() -> adw::NavigationPage {
         .build();
     top.append(&years);
     content.append(&top);
+    content.append(&crate::ui::window::library_tabs("Wrapped"));
     let holder = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
     content.append(&holder);
     let (page, _) = nav_page("Wrapped", &scrolled(&content));

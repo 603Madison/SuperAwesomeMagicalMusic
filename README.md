@@ -75,7 +75,7 @@ dark theme, and your year so far.
 
 The Linux desktop app has what the web player has, natively (GTK 4 and libadwaita): Now playing
 with its lyrics following the song, a playlist shared with two people (each song says who added
-it), Radio with your own stations and favourites, and Wrapped.
+it), Radio with your own station and favourites, and Wrapped.
 
 | | |
 | --- | --- |
@@ -202,25 +202,43 @@ With **the tuner** (`tuner/`), your local FM and HD Radio stations join them, wi
 the broadcast (and HD Radio's logos and album art); a station that's also online plays from the
 tuner while it comes in clearly and from the internet while it's static.
 
-### Made for you: your own radio stations
+### Your own radio station
 
-The Radio tab starts with three stations the server makes for each person from what they play,
-keep in playlists and give a thumbs up (or down):
+The Radio tab starts with **[Your name]'s Radio**, a station the server makes for each person from
+what they play, keep in playlists and give a thumbs up (or down): your favourites now, the ones
+you loved a while back, songs from your playlists, and some you haven't heard yet from artists you
+love.
 
-- **[Your name]'s Radio**: your favourites now, the ones you loved a while back, songs from your
-  playlists, and some you haven't heard yet from artists you love.
-- **[Your name]'s Rewind**: the songs you couldn't stop playing, months ago, back on the air.
-- **[Your name]'s Discovery**: new to you, from the artists you play most.
-
-They're stations, not playlists: each is one broadcast from the server, on the air while you
+It's a station, not a playlist: one broadcast from the server, on the air while you
 listen (and off, fetching nothing, 20 seconds after you stop), and you tune in partway through a
 song. Each song fades out before the next starts, at an even loudness, with a programmer's clock behind them (no artist twice in a row, no song again
 for hours), and a DJ who knows your listening: back-announcing, saying what's coming up,
 introducing a song you've had on repeat or haven't played since spring, and giving the time on
 the hour. The web player and the phone app speak its lines over the start of songs, dipping the
 music under its voice (Settings › **The DJ talks** turns that off); the desktop app shows them.
-Skip moves the station on, a thumbs up plays a song more, a thumbs down never again. They play in
+Skip moves the station on, a thumbs up plays a song more, a thumbs down never again. It plays in
 Android Auto too, at the top of **Radio**.
+
+**Start a station** from any song's menu, or on an artist's page, plays a Pandora station of that
+artist's music (it needs a SiriusXM account on the server).
+
+### Discover: playlists made for you
+
+The Discover tab has playlists the server puts together:
+
+- **Made for you**: a daily mix, what you have on repeat, songs you loved and haven't played in a
+  while, songs you haven't heard from artists you love, artists you've never played who are like
+  the ones you do, and a mix around each of your top artists. They're made from your own listening.
+- **Through the decades**: the biggest songs of every decade since the 1950s.
+- **Year by year**: the hundred biggest songs of every year since 2000, from Billboard's year-end
+  charts.
+
+Search finds them too: "2014" or "80s" gives that year's or decade's hits. Any of them can be
+saved to your own playlists. Each song plays from the best copy in your own sources, your library
+first.
+
+Similar artists, and the covers and names of songs you don't have, come from Deezer's public API;
+only artists' names and ids are sent.
 
 ### Listen: what's playing around you
 
@@ -295,9 +313,9 @@ as well.
   fetched ahead while the connection is good (Wi-Fi, or cellular if allowed; never satellite or
   with Data Saver on), so a dead zone doesn't stop the music. A song cached whole plays with no
   connection at all. 512 MB–4 GB, least recently played first out; downloads are separate.
-- **Listening history** (Playlists › Listening history) of everything played and heard, SiriusXM
+- **Listening history** (Library › History) of everything played and heard, SiriusXM
   channels and Pandora stations included, with one-tap save; the latest show under **Recently
-  played** on the Search tab.
+  played** on Home.
 - **Scrobbling** to ListenBrainz (or a server with its API, such as Maloja) and Last.fm (with your
   own API key), SiriusXM and Pandora songs optional. Listens made offline are sent later.
 - **Artist station from any song** (the song's menu), through SiriusXM's Pandora stations.
@@ -394,8 +412,8 @@ each, with one small stylesheet and one small script (plain JavaScript that runs
 Android 5's browser). No web fonts, no big downloads.
 
 It does what the web player does, kept simple: search (songs, artists, albums, your playlists and
-radio), artists and albums, playlists (play, make, add and remove songs), radio (your own
-stations with skip and thumbs, favourites, SiriusXM channels, Pandora stations, radio stations),
+radio), artists and albums, playlists (play, make, add and remove songs), Discover, radio (your own
+station with skip and thumbs, favourites, SiriusXM channels, Pandora stations, radio stations),
 Now playing with a queue, shuffle and repeat, history, Recently heard, Wrapped, your devices
 (control them, or move the music between them), the stream quality and signing out. Music keeps
 playing while you move between pages. Signing in is the same as the web player's (password or
@@ -542,6 +560,11 @@ GPL-3.0-only; see [LICENSE](LICENSE).
 
 ## Notes and limitations
 
+- **The hits of each year and decade** come from the lists of
+  [Billboard year-end singles](https://en.wikipedia.org/wiki/Billboard_Year-End) on Wikipedia, by
+  its contributors, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); that
+  data (`server/src/main/resources/discover/charts.tsv`) is shared under the same licence. This
+  project has nothing to do with Billboard.
 - **YouTube Music** uses [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor). When
   YouTube changes its site, update the `newpipeExtractor` version in `gradle/libs.versions.toml`.
   NewPipeExtractor is **GPL-3.0**, so distributing builds that include it puts the app under

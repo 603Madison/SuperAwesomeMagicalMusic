@@ -1,4 +1,4 @@
-import type {
+import type { CuratedPlaylist, CuratedSection,
   ArtistView, ChannelView, NowView, StationTracks, PersonalNow, PersonalStation, Heard, ListenResult, ListenStatus,
   AdminSettings, AuthConfig, KindsResponse, LidarrRequest, Listen, Scrobbling, LyricsView, Wrapped, Playlist, PlaylistPerson, PlaylistSummary,
   ResolvedStream, SearchResults, ArtistPage, AlbumPage, ServerSettings, SessionInfo, SourcePlaylist, SourceView, Track, User, OidcSettings,
@@ -80,6 +80,9 @@ export const api = {
   lyrics: (track: Track) => post<LyricsView>("/api/lyrics", { track }),
   lidarrRequests: () => get<LidarrRequest[]>("/api/lidarr/requests"),
 
+  /** The playlists the server makes, by section. */
+  discover: () => get<CuratedSection[]>("/api/discover"),
+  curated: (id: string) => get<CuratedPlaylist>(`/api/discover/${q(id)}`),
   playlists: () => get<PlaylistSummary[]>("/api/playlists"),
   /** The people on the server, to share playlists with. */
   people: () => get<PlaylistPerson[]>("/api/people"),

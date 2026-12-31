@@ -64,7 +64,7 @@ class DatabaseMigrationTest {
 
         // And the app reads it: the person's own, not shared, still kept offline.
         val context = RuntimeEnvironment.getApplication()
-        val room = Room.databaseBuilder(context, ConnectDb::class.java, DB).addMigrations(ConnectDb.MIGRATION_1_2, ConnectDb.MIGRATION_2_3).allowMainThreadQueries().build()
+        val room = Room.databaseBuilder(context, ConnectDb::class.java, DB).addMigrations(ConnectDb.MIGRATION_1_2, ConnectDb.MIGRATION_2_3, ConnectDb.MIGRATION_3_4).allowMainThreadQueries().build()
         try {
             val library = Library(room, ServerApi(OkHttpClient(), { "http://127.0.0.1:1" }, { null }))
             runBlocking {
@@ -94,6 +94,20 @@ class DatabaseMigrationTest {
                 // Kept by the person: the phone never lets go of it.
                 assertTrue(it.isNull(2))
                 assertEquals(0, it.getInt(3))
+            }
+        }
+    }
+
+    @Test
+    fun `version 3 playlists haven't been played yet, in the version that sorts by it`() {
+        migrations.createDatabase(DB, 3).use { db ->
+            db.execSQL("INSERT INTO playlists (id, name, revision, updatedAt, artwork, keepOffline) VALUES ('p1', 'Road trip', 3, 10, '[]', 1)")
+        }
+        migrations.runMigrationsAndValidate(DB, 4, true, ConnectDb.MIGRATION_3_4).use { db ->
+            db.query("SELECT name, playedAt FROM playlists").use {
+                it.moveToFirst()
+                assertEquals("Road trip", it.getString(0))
+                assertEquals(0, it.getInt(1))
             }
         }
     }

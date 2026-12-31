@@ -31,7 +31,10 @@ data class PlaylistSummary(
     val owner: PlaylistPerson? = null,
     /** The people it's shared with (besides its owner): they add, remove and reorder its songs too. */
     val members: List<PlaylistPerson> = emptyList(),
-)
+) {
+    /** When it was last played or changed: playlists are listed by this everywhere, newest first. */
+    val usedAt: Long get() = maxOf(playedAt ?: 0, updatedAt)
+}
 
 /** Someone a playlist is shared with, or who shares it. */
 @Serializable
@@ -59,6 +62,7 @@ class PlaylistStore(private val db: Database, private val clock: () -> Long = Sy
     /** How [userId] can use a playlist. */
     private enum class Access { OWNER, MEMBER }
 
+    /** Theirs and the ones shared with them, the most recently played or changed first. */
     suspend fun list(userId: String): List<PlaylistSummary> = db.tx {
         query(
             """
@@ -67,7 +71,13 @@ class PlaylistStore(private val db: Database, private val clock: () -> Long = Sy
             ORDER BY name COLLATE NOCASE
             """.trimIndent(),
             userId, userId,
-        ) { it.string("id") }.mapNotNull { summary(it, userId) }
+        ) { it.string("id") }.mapNotNull { summary(it, userId) }.sortedByDescending { it.usedAt }
+    }
+
+    /** The ones with every word of [query] in their name. */
+    suspend fun named(userId: String, query: String, limit: Int = 10): List<PlaylistSummary> {
+        val words = query.lowercase().split(' ').filter { it.isNotBlank() }
+        return list(userId).filter { p -> words.all { it in p.name.lowercase() } }.take(limit)
     }
 
     suspend fun get(userId: String, id: String): Playlist = db.tx {

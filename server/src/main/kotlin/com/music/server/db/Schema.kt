@@ -226,6 +226,16 @@ object Schema {
         );
         CREATE INDEX scrobbles_user ON scrobbles (user_id, id);
         """,
+        // 11: the playlists picked for each person (Discover).
+        """
+        CREATE TABLE curated (
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            id TEXT NOT NULL,
+            made_at INTEGER NOT NULL,
+            tracks TEXT NOT NULL,
+            PRIMARY KEY (user_id, id)
+        );
+        """,
     )
 
     val version: Int get() = migrations.size

@@ -142,6 +142,37 @@ class Container(val context: Context) {
         return started.tracks
     }
 
+    /** Home's radio (the person's own station, then the ones listened to most) and last songs, as last fetched. */
+    val homeStations = MutableStateFlow<List<ApiTrack>>(emptyList())
+    val homeRecent = MutableStateFlow<List<ApiTrack>>(emptyList())
+
+    suspend fun refreshHome() {
+        if (!settings.value.signedIn) return
+        runCatching { api.personalStations().filter { it.ready }.map { it.track } + api.liveTop(8) }.onSuccess { homeStations.value = it }
+        runCatching { api.history() }.onSuccess { listens ->
+            homeRecent.value = listens.map { it.track }.filter { it.isSong }.distinctBy { it.key }.take(20)
+        }
+        refreshFavorites()
+    }
+
+    /** The SiriusXM account that starts Pandora stations from an artist; null when there isn't one. */
+    val stationSource = MutableStateFlow<String?>(null)
+
+    suspend fun findStationSource() {
+        if (!settings.value.signedIn) return
+        runCatching { api.sources() }.onSuccess { all -> stationSource.value = all.firstOrNull { it.kind == "SIRIUSXM" && it.enabled && !it.hidden }?.id }
+    }
+
+    /** Starts a Pandora station from [artist]: its first songs (more come as they're played). */
+    suspend fun startStation(artist: String): List<ApiTrack> {
+        val source = stationSource.value ?: error("Stations come through a SiriusXM account")
+        val found = api.artists(source, artist)
+        val match = found.firstOrNull { it.name.equals(artist, ignoreCase = true) } ?: found.firstOrNull() ?: error("SiriusXM has no station for $artist")
+        val started = api.station(source, match, null, null, false)
+        rememberStation(started.station)
+        return started.tracks.ifEmpty { error("SiriusXM sent nothing for this station") }
+    }
+
     /** Fetches the favourites again (when online and signed in). */
     suspend fun refreshFavorites() {
         if (!settings.value.signedIn || !online.value) return

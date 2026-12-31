@@ -61,6 +61,10 @@ fun Route.liteRoutes(services: Services) {
         page(services, "/add") { addPage() }
         action(services, "/add") { addToPlaylist() }
 
+        page(services, "/discover") { discoverPage() }
+        page(services, "/discover/{id}") { curatedPage() }
+        action(services, "/discover/{id}/save") { saveCurated() }
+
         page(services, "/radio") { radioPage() }
         page(services, "/radio/sxm") { siriusXmPage() }
         page(services, "/radio/pandora") { pandoraPage() }

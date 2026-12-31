@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { ArrowDown, ArrowUp, Download, FileDown, FileUp, ListMusic, LogOut, Pencil, Plus, Search as SearchIcon, Trash2, Users, X } from "lucide-react";
 import { api } from "../lib/api";
 import { isMissing, longDuration, plural } from "../lib/format";
 import { session, useSession } from "../lib/session";
 import type { Playlist, PlaylistPerson, PlaylistSummary } from "../lib/types";
 import { Mosaic } from "../components/Artwork";
+import { PlaylistCard } from "../components/Cards";
+import { LibraryTabs } from "../components/LibraryTabs";
 import { NewPlaylistDialog, PlayButtons, removeItem, TrackList } from "../components/TrackList";
 import { Button, Empty, errorToast, Field, Modal, PageHeader, Spinner, toast, useLoad } from "../components/ui";
 import { player } from "../player/player";
@@ -17,6 +19,7 @@ export function Playlists() {
   const navigate = useNavigate();
   return (
     <div className="page">
+      <LibraryTabs />
       <PageHeader
         title="Playlists"
         actions={<>
@@ -31,11 +34,7 @@ export function Playlists() {
       )}
       <div className="card-grid">
         {playlists.map((p) => (
-          <Link key={p.id} to={`/playlists/${p.id}`} className="card">
-            <Mosaic urls={p.artwork} size={180} />
-            <div className="card-title">{p.name}</div>
-            <div className="card-sub">{sharedNote(p) ?? plural(p.count, "song")}</div>
-          </Link>
+          <PlaylistCard key={p.id} playlist={p} note={sharedNote(p) ?? undefined} />
         ))}
       </div>
       {creating && <NewPlaylistDialog onClose={() => setCreating(false)} onCreated={(id) => navigate(`/playlists/${id}`)} />}

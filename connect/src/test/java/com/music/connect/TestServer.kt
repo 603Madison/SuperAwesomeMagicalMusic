@@ -82,7 +82,7 @@ class TestServer(val audio: ByteArray = ByteArray(5000) { (it % 251).toByte() })
         // loader that registered it: register SQLite's in this one.
         Class.forName("org.sqlite.JDBC")
         val config = ServerConfig(dataDir = Files.createTempDirectory("e2e").toFile(), adminPassword = "admin-password")
-        services = Services(config, Database.inMemory().also(Schema::migrate), SecretBox(Random.bytes(32)), passwords = Passwords(1_000))
+        services = Services(config, Database.inMemory().also(Schema::migrate), SecretBox(Random.bytes(32)), passwords = Passwords(1_000), deezerUrl = "http://127.0.0.1:9/")
         runBlocking {
             services.bootstrap()
             services.users.create("maddie", password = "correct horse")

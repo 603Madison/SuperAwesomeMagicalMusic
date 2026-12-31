@@ -126,8 +126,8 @@ fun RadioScreen() {
 /** The person's favourite channels and stations (from here or the web player): one tap to play. */
 @OptIn(ExperimentalFoundationApi::class)
 /**
- * The person's own stations, made by the server from what they play and like: their Radio,
- * Rewind and Discovery, on the air like any station (a DJ included).
+ * The person's own station, made by the server from what they play and like, on the air like
+ * any station (a DJ included).
  */
 @Composable
 private fun MadeForYou() {
@@ -153,7 +153,7 @@ private fun MadeForYou() {
             val shape = RoundedCornerShape(20.dp)
             Row(
                 Modifier
-                    .width(276.dp)
+                    .fillParentMaxWidth()
                     .alpha(if (station.ready) 1f else 0.7f)
                     .clip(shape)
                     .background(Brush.linearGradient(colors))

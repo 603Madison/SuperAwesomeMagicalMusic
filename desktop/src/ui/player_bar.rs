@@ -80,7 +80,7 @@ pub fn player_bar() -> (gtk::Widget, Vec<gtk::Widget>) {
         .valign(gtk::Align::Center)
         .build();
     let buttons = gtk::Box::builder().spacing(8).halign(gtk::Align::Center).build();
-    let shuffle = icon_button("samm-shuffle-symbolic", "Shuffle what's next");
+    let shuffle = shuffle_button();
     let previous = icon_button("samm-skip-back-symbolic", "Previous (Ctrl+←)");
     let play_icon = gtk::Image::from_icon_name("samm-play-symbolic");
     play_icon.set_pixel_size(26);
@@ -98,7 +98,7 @@ pub fn player_bar() -> (gtk::Widget, Vec<gtk::Widget>) {
     let next = icon_button("samm-skip-forward-symbolic", "Next (Ctrl+→)");
     previous.add_css_class("skip");
     next.add_css_class("skip");
-    let repeat = icon_button("samm-repeat-symbolic", "Repeat: off");
+    let repeat = repeat_button();
     // On one of the person's own stations or a Pandora station: thumbs for the song.
     let thumb_down = icon_button("samm-thumbs-down-symbolic", "Thumbs down (never play it again)");
     let thumb_up = icon_button("samm-thumbs-up-symbolic", "Thumbs up (more like this)");
@@ -107,13 +107,15 @@ pub fn player_bar() -> (gtk::Widget, Vec<gtk::Widget>) {
         let player = player.clone();
         button.connect_clicked(move |_| player.thumb(direction));
     }
-    for b in [&shuffle, &previous] {
+    // Each in a holder: a narrow window hides that, whatever the button itself is doing.
+    let (shuffle_holder, repeat_holder) = (gtk::Box::new(gtk::Orientation::Horizontal, 0), gtk::Box::new(gtk::Orientation::Horizontal, 0));
+    shuffle_holder.append(&shuffle);
+    repeat_holder.append(&repeat);
+    buttons.append(&shuffle_holder);
+    for b in [&previous, &play, &next] {
         buttons.append(b);
     }
-    buttons.append(&play);
-    for b in [&next, &repeat] {
-        buttons.append(b);
-    }
+    buttons.append(&repeat_holder);
     let progress_row = gtk::Box::builder().spacing(10).build();
     let elapsed = gtk::Label::builder().label("0:00").width_chars(5).xalign(1.0).build();
     elapsed.add_css_class("numeric");
@@ -170,24 +172,11 @@ pub fn player_bar() -> (gtk::Widget, Vec<gtk::Widget>) {
         .build();
     queue_button.add_css_class("flat");
     queue_button.add_css_class("circular");
-    let sleep_button = gtk::MenuButton::builder()
-        .icon_name("samm-moon-symbolic")
-        .tooltip_text("Sleep timer")
-        .menu_model(&sleep_menu(false))
-        .valign(gtk::Align::Center)
-        .build();
-    sleep_button.add_css_class("flat");
-    sleep_button.add_css_class("circular");
-    sleep_button.insert_action_group("sleep", Some(&sleep_actions()));
+    let sleep_button = sleep_button();
     let lyrics = icon_button("samm-mic-vocal-symbolic", "Lyrics");
     lyrics.connect_clicked(|_| crate::ui::now_playing::show_lyrics());
     let devices = crate::ui::devices::devices_button();
-    let mute = icon_button("samm-volume-2-symbolic", "Mute");
-    let volume = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.01);
-    volume.set_width_request(110);
-    volume.set_draw_value(false);
-    volume.set_valign(gtk::Align::Center);
-    volume.set_value(player.state().volume);
+    let (mute, volume) = volume_controls();
     for w in [
         thumb_down.upcast_ref::<gtk::Widget>(),
         thumb_up.upcast_ref(),
@@ -215,38 +204,15 @@ pub fn player_bar() -> (gtk::Widget, Vec<gtk::Widget>) {
 
     // What it does.
     let p = player.clone();
-    shuffle.connect_clicked(move |_| {
-        p.shuffle_upcoming();
-        ctx().toast("Shuffled what's next");
-    });
-    let p = player.clone();
     previous.connect_clicked(move |_| p.previous());
     let p = player.clone();
     play.connect_clicked(move |_| p.toggle());
     let p = player.clone();
     next.connect_clicked(move |_| p.next());
     let p = player.clone();
-    repeat.connect_clicked(move |_| p.cycle_repeat());
-    let p = player.clone();
     scale.connect_change_value(move |_, _, value| {
         p.seek(value);
         glib::Propagation::Proceed
-    });
-    let p = player.clone();
-    volume.connect_change_value(move |_, _, value| {
-        p.set_volume(value.clamp(0.0, 1.0));
-        glib::Propagation::Proceed
-    });
-    let before_mute = Rc::new(Cell::new(0.8));
-    let (p, before) = (player.clone(), before_mute.clone());
-    mute.connect_clicked(move |_| {
-        let now = p.state().volume;
-        if now > 0.0 {
-            before.set(now);
-            p.set_volume(0.0);
-        } else {
-            p.set_volume(before.get().max(0.05));
-        }
     });
     let p = player.clone();
     let list = queue_list.clone();
@@ -280,11 +246,10 @@ pub fn player_bar() -> (gtk::Widget, Vec<gtk::Widget>) {
             }
         });
     });
-    let sleep_for_state = sleep_button.clone();
     // Hidden in a narrow window, as the web player's narrow layout does.
     let wide_only: Vec<gtk::Widget> = vec![
-        shuffle.clone().upcast(),
-        repeat.clone().upcast(),
+        shuffle_holder.upcast(),
+        repeat_holder.upcast(),
         sleep_button.upcast(),
         volume.clone().upcast(),
         lyrics.clone().upcast(),
@@ -293,8 +258,6 @@ pub fn player_bar() -> (gtk::Widget, Vec<gtk::Widget>) {
 
     // Following the player.
     let shown_art = Rc::new(RefCell::new(None::<Option<String>>));
-    let shown_volume = Cell::new(player.state().volume);
-    let shown_sleep = Cell::new(false);
     player.subscribe(move |state: &State| {
         match state.shown() {
             Some((t, a, art)) => {
@@ -342,8 +305,6 @@ pub fn player_bar() -> (gtk::Widget, Vec<gtk::Widget>) {
                 button.remove_css_class("on");
             }
         }
-        shuffle.set_visible(!personal);
-        repeat.set_visible(!personal);
         let is_live = state.live();
         live.set_visible(is_live);
         lyrics.set_sensitive(state.index.is_some() && !is_live);
@@ -363,19 +324,6 @@ pub fn player_bar() -> (gtk::Widget, Vec<gtk::Widget>) {
         previous.set_sensitive(state.index.is_some() && !is_live);
         next.set_sensitive(state.has_next());
         next.set_tooltip_text(Some(if personal { "Skip this song" } else { "Next (Ctrl+→)" }));
-        shuffle.set_sensitive(state.index.is_some_and(|i| i + 2 < state.queue.len()));
-        let (icon, said) = match state.repeat {
-            Repeat::Off => ("samm-repeat-symbolic", "Repeat: off"),
-            Repeat::All => ("samm-repeat-symbolic", "Repeat: all"),
-            Repeat::One => ("samm-repeat-1-symbolic", "Repeat: this song"),
-        };
-        repeat.set_icon_name(icon);
-        repeat.set_tooltip_text(Some(said));
-        if state.repeat == Repeat::Off {
-            repeat.remove_css_class("on");
-        } else {
-            repeat.add_css_class("on");
-        }
         progress.set_sensitive(!is_live && state.duration > 0.0);
         if is_live {
             scale.set_range(0.0, 1.0);
@@ -390,17 +338,6 @@ pub fn player_bar() -> (gtk::Widget, Vec<gtk::Widget>) {
         } else {
             duration((state.duration * 1000.0) as i64)
         });
-        if (shown_volume.get() - state.volume).abs() > 0.001 {
-            shown_volume.set(state.volume);
-            volume.set_value(state.volume);
-        }
-        mute.set_icon_name(match state.volume {
-            v if v <= 0.0 => "samm-volume-x-symbolic",
-            v if v < 0.34 => "samm-volume-1-symbolic",
-            v if v < 0.67 => "samm-volume-1-symbolic",
-            _ => "samm-volume-2-symbolic",
-        });
-        mute.set_tooltip_text(Some(if state.volume <= 0.0 { "Unmute" } else { "Mute" }));
         // A live channel or station: its star.
         let station = state.current().filter(|t| t.is_live());
         star.set_visible(station.is_some());
@@ -410,16 +347,6 @@ pub fn player_bar() -> (gtk::Widget, Vec<gtk::Widget>) {
                 quiet_star.set(true);
                 star.set_active(on);
                 quiet_star.set(false);
-            }
-        }
-        if shown_sleep.replace(state.sleeping) != state.sleeping {
-            sleep_for_state.set_menu_model(Some(&sleep_menu(state.sleeping)));
-            if state.sleeping {
-                sleep_for_state.add_css_class("on");
-                sleep_for_state.set_tooltip_text(Some("Sleep timer (on)"));
-            } else {
-                sleep_for_state.remove_css_class("on");
-                sleep_for_state.set_tooltip_text(Some("Sleep timer"));
             }
         }
     });
@@ -491,6 +418,122 @@ fn sleep_actions() -> gio::SimpleActionGroup {
     });
     group.add_action(&off);
     group
+}
+
+/// Shuffles what's next.
+pub fn shuffle_button() -> gtk::Button {
+    let button = icon_button("samm-shuffle-symbolic", "Shuffle what's next");
+    button.connect_clicked(|_| {
+        ctx().player.shuffle_upcoming();
+        ctx().toast("Shuffled what's next");
+    });
+    let weak = button.downgrade();
+    follow(move |state| {
+        let Some(button) = weak.upgrade() else { return };
+        button.set_visible(!state.current().is_some_and(crate::api::Track::is_personal));
+        button.set_sensitive(state.index.is_some_and(|i| i + 2 < state.queue.len()));
+    });
+    button
+}
+
+/// Repeat: off, all, or this song.
+pub fn repeat_button() -> gtk::Button {
+    let button = icon_button("samm-repeat-symbolic", "Repeat: off");
+    button.connect_clicked(|_| ctx().player.cycle_repeat());
+    let weak = button.downgrade();
+    follow(move |state| {
+        let Some(button) = weak.upgrade() else { return };
+        button.set_visible(!state.current().is_some_and(crate::api::Track::is_personal));
+        let (icon, said) = match state.repeat {
+            Repeat::Off => ("samm-repeat-symbolic", "Repeat: off"),
+            Repeat::All => ("samm-repeat-symbolic", "Repeat: all"),
+            Repeat::One => ("samm-repeat-1-symbolic", "Repeat: this song"),
+        };
+        button.set_icon_name(icon);
+        button.set_tooltip_text(Some(said));
+        if state.repeat == Repeat::Off {
+            button.remove_css_class("on");
+        } else {
+            button.add_css_class("on");
+        }
+    });
+    button
+}
+
+pub fn sleep_button() -> gtk::MenuButton {
+    let button = gtk::MenuButton::builder()
+        .icon_name("samm-moon-symbolic")
+        .tooltip_text("Sleep timer")
+        .menu_model(&sleep_menu(false))
+        .valign(gtk::Align::Center)
+        .build();
+    button.add_css_class("flat");
+    button.add_css_class("circular");
+    button.insert_action_group("sleep", Some(&sleep_actions()));
+    let weak = button.downgrade();
+    let shown = Cell::new(false);
+    follow(move |state| {
+        let Some(button) = weak.upgrade() else { return };
+        if shown.replace(state.sleeping) != state.sleeping {
+            button.set_menu_model(Some(&sleep_menu(state.sleeping)));
+            if state.sleeping {
+                button.add_css_class("on");
+                button.set_tooltip_text(Some("Sleep timer (on)"));
+            } else {
+                button.remove_css_class("on");
+                button.set_tooltip_text(Some("Sleep timer"));
+            }
+        }
+    });
+    button
+}
+
+/// Mute, and the volume.
+pub fn volume_controls() -> (gtk::Button, gtk::Scale) {
+    let mute = icon_button("samm-volume-2-symbolic", "Mute");
+    let volume = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.01);
+    volume.set_width_request(110);
+    volume.set_draw_value(false);
+    volume.set_valign(gtk::Align::Center);
+    volume.set_tooltip_text(Some("Volume"));
+    volume.set_value(ctx().player.state().volume);
+    volume.connect_change_value(|_, _, value| {
+        ctx().player.set_volume(value.clamp(0.0, 1.0));
+        glib::Propagation::Proceed
+    });
+    let before = Cell::new(0.8);
+    mute.connect_clicked(move |_| {
+        let player = ctx().player.clone();
+        let now = player.state().volume;
+        if now > 0.0 {
+            before.set(now);
+            player.set_volume(0.0);
+        } else {
+            player.set_volume(before.get().max(0.05));
+        }
+    });
+    let (weak_mute, weak_volume) = (mute.downgrade(), volume.downgrade());
+    let shown = Cell::new(ctx().player.state().volume);
+    follow(move |state| {
+        let (Some(mute), Some(volume)) = (weak_mute.upgrade(), weak_volume.upgrade()) else { return };
+        if (shown.get() - state.volume).abs() > 0.001 {
+            shown.set(state.volume);
+            volume.set_value(state.volume);
+        }
+        mute.set_icon_name(match state.volume {
+            v if v <= 0.0 => "samm-volume-x-symbolic",
+            v if v < 0.67 => "samm-volume-1-symbolic",
+            _ => "samm-volume-2-symbolic",
+        });
+        mute.set_tooltip_text(Some(if state.volume <= 0.0 { "Unmute" } else { "Mute" }));
+    });
+    (mute, volume)
+}
+
+/// Runs [update] now, and whenever the player changes.
+fn follow(update: impl Fn(&State) + 'static) {
+    update(&ctx().player.state());
+    ctx().player.subscribe(update);
 }
 
 /// What the queue is (its songs and where it is), to notice changes.

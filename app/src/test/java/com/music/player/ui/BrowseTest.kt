@@ -72,6 +72,7 @@ class BrowseTest {
 
     @Test
     fun anArtistsNameFindsThemAndTheirAlbum() {
+        compose.onAllNodesWithText("Search").onFirst().performClick()
         compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("velvet satellites")
         waitForText("Top result")
         compose.onAllNodesWithText("Velvet Satellites").onFirst().performClick()

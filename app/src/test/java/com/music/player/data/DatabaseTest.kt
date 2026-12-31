@@ -118,4 +118,23 @@ class DatabaseTest {
             }
         }
     }
+
+    @Test
+    fun `version 5 playlists haven't been played yet in 6, and playing one puts it first`() {
+        migrations.createDatabase(DB, 5).use { db ->
+            db.execSQL("INSERT INTO playlists (id, name, createdAt, updatedAt, deleted, keepDownloaded) VALUES ('a', 'Autumn', 1, 20, 0, 0), ('w', 'Winter', 1, 10, 0, 0)")
+        }
+        migrations.runMigrationsAndValidate(DB, 6, true, AppDatabase.MIGRATION_5_6).use { db ->
+            db.query("SELECT name, playedAt FROM playlists ORDER BY MAX(playedAt, updatedAt) DESC").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals("Autumn", cursor.getString(0))
+                assertEquals(0L, cursor.getLong(1))
+            }
+            db.execSQL("UPDATE playlists SET playedAt = 30 WHERE id = 'w'")
+            db.query("SELECT name FROM playlists ORDER BY MAX(playedAt, updatedAt) DESC").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals("Winter", cursor.getString(0))
+            }
+        }
+    }
 }

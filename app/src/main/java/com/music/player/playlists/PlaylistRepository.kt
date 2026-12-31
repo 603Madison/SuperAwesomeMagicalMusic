@@ -58,6 +58,9 @@ class PlaylistRepository(
         return playlist.id
     }
 
+    /** Notes that a playlist started playing: it goes to the top of the lists (on this device). */
+    suspend fun played(id: String) = dao.setPlayedAt(id, System.currentTimeMillis())
+
     /** Not synced to Nextcloud: whether a playlist stays downloaded is up to each device. */
     suspend fun setKeepDownloaded(id: String, keep: Boolean) {
         dao.setKeepDownloaded(id, keep)

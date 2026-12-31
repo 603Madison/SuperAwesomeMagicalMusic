@@ -435,10 +435,8 @@ fn set_accent(accent: Option<Rgb>) {
 
 // ---- The page ----
 
-/// The Now playing page (one, kept: opened again, it's where it was).
-pub fn page() -> adw::NavigationPage {
-    np().page.clone()
-}
+/// The page's widget name, which the sidebar and the player bar know it by.
+pub const PAGE_NAME: &str = "now-playing";
 
 /// Shows the page in [nav]: brought back if it's further down, pushed if it isn't there.
 pub fn show_in(nav: &adw::NavigationView) {
@@ -451,9 +449,6 @@ pub fn show_in(nav: &adw::NavigationView) {
     if there {
         nav.pop_to_page(&np.page);
     } else {
-        if let Some(index) = crate::ui::window::section_of("Now playing") {
-            np.page.set_widget_name(&format!("section:{index}"));
-        }
         nav.push(&np.page);
     }
 }
@@ -697,7 +692,7 @@ impl Np {
         progress.append(&elapsed);
         progress.append(&scale);
         progress.append(&total);
-        let transport = gtk::Box::builder().spacing(28).halign(gtk::Align::Center).build();
+        let transport = gtk::Box::builder().spacing(20).halign(gtk::Align::Center).build();
         transport.add_css_class("np-transport");
         let previous = icon_button("samm-skip-back-filled-symbolic", "Previous");
         previous.connect_clicked(|_| ctx().player.previous());
@@ -710,12 +705,22 @@ impl Np {
         play.connect_clicked(|_| ctx().player.toggle());
         let next = icon_button("samm-skip-forward-filled-symbolic", "Next");
         next.connect_clicked(|_| ctx().player.next());
-        transport.append(&previous);
-        transport.append(&play);
-        transport.append(&next);
+        let (shuffle, repeat) = (crate::ui::player_bar::shuffle_button(), crate::ui::player_bar::repeat_button());
+        for b in [&shuffle, &previous, &play, &next, &repeat] {
+            transport.append(b);
+        }
+        // What the player bar has besides (it's hidden while this page is open).
+        let extras = gtk::Box::builder().spacing(4).halign(gtk::Align::Center).build();
+        extras.append(&crate::ui::devices::devices_button());
+        extras.append(&crate::ui::player_bar::sleep_button());
+        let (mute, volume) = crate::ui::player_bar::volume_controls();
+        volume.set_width_request(140);
+        extras.append(&mute);
+        extras.append(&volume);
         let controls = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).build();
         controls.append(&progress);
         controls.append(&transport);
+        controls.append(&extras);
 
         let hero_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -812,13 +817,7 @@ impl Np {
         );
         let find = crate::ui::widgets::button(None, "Find something", "suggested");
         find.set_halign(gtk::Align::Center);
-        find.connect_clicked(|_| {
-            let page = crate::ui::pages::search_page();
-            page.set_widget_name("section:0");
-            if let Some(nav) = ctx().nav.borrow().as_ref() {
-                nav.replace(&[page]);
-            }
-        });
+        find.connect_clicked(|_| crate::ui::window::show_section("Search"));
         empty.append(&find);
 
         let breakpoints = adw::BreakpointBin::builder()
@@ -868,6 +867,7 @@ impl Np {
         toolbar.add_top_bar(&header);
         toolbar.add_css_class("np");
         let page = adw::NavigationPage::builder().title("Now playing").child(&toolbar).build();
+        page.set_widget_name(PAGE_NAME);
 
         let saved = ctx().config.borrow().now_playing_view.clone();
         let np = Rc::new(Np {

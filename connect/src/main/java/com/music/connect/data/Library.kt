@@ -65,6 +65,7 @@ class Library(
     private val pending = db.pending()
     private val syncLock = Mutex()
 
+    /** Every playlist, the last played or changed first. */
     val all: Flow<List<PlaylistInfo>> = combine(playlists.all(), playlists.counts()) { rows, counts ->
         val byId = counts.associate { it.playlistId to it.count }
         rows.map { it.info(byId[it.id] ?: 0) }
@@ -94,11 +95,24 @@ class Library(
         // On a shared playlist each song says who added it: here, the person themself.
         val by = me()?.takeIf { playlists.get(id)?.sharing()?.shared == true }
         playlists.insertEntries(songs.mapIndexed { i, t -> entryRow(id, localIds[i], start + i, t, clock(), by) })
+        changed(id)
         queue(KIND_ADD, id, ApiJson.encodeToString(AddPayload.serializer(), AddPayload(songs, localIds)))
+    }
+
+    /** It moves up the list at once, before the server has heard. */
+    private suspend fun changed(id: String) {
+        playlists.get(id)?.let { playlists.upsert(it.copy(updatedAt = clock())) }
+    }
+
+    /** Notes that a playlist started playing: it goes to the top of the list, here and on the person's other devices. */
+    suspend fun played(id: String) {
+        playlists.get(id)?.let { playlists.upsert(it.copy(playedAt = clock())) }
+        runCatching { api.playlistPlayed(id) }
     }
 
     suspend fun remove(id: String, entryIds: List<String>) {
         playlists.deleteEntries(id, entryIds)
+        changed(id)
         val (local, server) = entryIds.partition { it.startsWith("local-") }
         // Songs added here and not sent yet just leave the waiting change.
         if (local.isNotEmpty()) {
@@ -117,7 +131,7 @@ class Library(
     suspend fun rename(id: String, name: String) {
         val row = playlists.get(id) ?: return
         if (row.sharing()?.mine == false) return
-        playlists.upsert(row.copy(name = name.trim()))
+        playlists.upsert(row.copy(name = name.trim(), updatedAt = clock()))
         queue(KIND_RENAME, id, ApiJson.encodeToString(String.serializer(), name.trim()))
     }
 
@@ -209,6 +223,9 @@ class Library(
                     if (isOffline(e) || (e is ServerException && e.code == 401)) throw e
                     Log.w(TAG, "Couldn't bring playlist ${summary.id} up to date: ${e.message}")
                 }
+            } else if (mine.updatedAt != summary.updatedAt || mine.playedAt < (summary.playedAt ?: 0)) {
+                // Its songs are the same, but it's been played (or touched) on another device.
+                playlists.get(summary.id)?.let { playlists.upsert(it.copy(updatedAt = summary.updatedAt, playedAt = maxOf(it.playedAt, summary.playedAt ?: 0))) }
             }
         }
         val remoteIds = remote.map { it.id }.toSet()
@@ -247,11 +264,13 @@ class Library(
 
     private suspend fun store(playlist: Playlist, keepOffline: Boolean? = null) {
         val summary = playlist.summary
-        val keep = keepOffline ?: playlists.get(summary.id)?.keepOffline ?: false
+        val before = playlists.get(summary.id)
+        val keep = keepOffline ?: before?.keepOffline ?: false
         playlists.replace(
             PlaylistRow(
                 summary.id, summary.name, summary.revision, summary.updatedAt, ApiJson.encodeToString(ListSerializer(String.serializer()), summary.artwork), keep,
                 encodeSharing(summary.sharing()),
+                maxOf(before?.playedAt ?: 0, summary.playedAt ?: 0),
             ),
             playlist.entries.mapIndexed { i, e -> entryRow(summary.id, e.entryId, i, e.track, e.addedAt, e.addedBy) },
         )

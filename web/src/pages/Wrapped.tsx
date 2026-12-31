@@ -7,6 +7,7 @@ import type { SourceType, Wrapped as WrappedData, WrappedArtist, WrappedShare } 
 import { Artwork } from "../components/Artwork";
 import { albumNamed, artistNamed, CardRow } from "../components/Cards";
 import { TrackList } from "../components/TrackList";
+import { LibraryTabs } from "../components/LibraryTabs";
 import { Button, Empty, errorToast, PageHeader, Spinner, toast, useLoad } from "../components/ui";
 
 const num = (n: number) => n.toLocaleString();
@@ -50,6 +51,7 @@ export function Wrapped() {
 
   return (
     <div className="page wrapped">
+      <LibraryTabs />
       <PageHeader
         title="Wrapped"
         subtitle="Your year in music, from everything you played here (live radio too)"

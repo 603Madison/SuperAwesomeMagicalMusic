@@ -4,6 +4,7 @@ import com.music.server.connect.connectRoutes
 import com.music.server.mcp.mcpRoutes
 import com.music.server.listen.listenRoutes
 import com.music.server.lite.liteRoutes
+import com.music.server.discover.discoverRoutes
 import com.music.server.radio.radioRoutes
 import com.music.server.scrobble.scrobbleRoutes
 import io.ktor.server.plugins.contentnegotiation.ContentTypeWithQuality
@@ -123,6 +124,7 @@ fun Application.module(services: Services) {
         musicRoutes(services)
         liveRoutes(services)
         radioRoutes(services)
+        discoverRoutes(services)
         listenRoutes(services)
         playlistRoutes(services)
         wrappedRoutes(services)

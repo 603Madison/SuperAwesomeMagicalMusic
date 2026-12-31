@@ -64,7 +64,7 @@ fun SettingsScreen() {
     fun update(transform: (Settings) -> Settings) = scope.launch { c.prefs.update(transform) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-      ScreenTitle("Settings")
+      ScreenTitle("Settings", onBack = LocalBack.current)
       Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Panel("Appearance") {
             Text("Theme", style = MaterialTheme.typography.bodyLarge)

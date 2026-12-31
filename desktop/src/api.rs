@@ -258,6 +258,47 @@ pub struct SearchResults {
     pub artists: Vec<ArtistSummary>,
     #[serde(default)]
     pub albums: Vec<AlbumSummary>,
+    /// Your own playlists with the words in their name.
+    #[serde(default)]
+    pub playlists: Vec<PlaylistSummary>,
+    /// Playlists the server makes that it could mean ("2014": 2014's top hits).
+    #[serde(default)]
+    pub curated: Vec<CuratedSummary>,
+}
+
+/// A playlist the server makes (Discover). Its cover is its songs', or its badge ("80s") on its
+/// colours.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CuratedSummary {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    /// "personal", "decade" or "year".
+    #[serde(default)]
+    pub kind: String,
+    /// None while its songs are being picked.
+    #[serde(default)]
+    pub count: Option<i64>,
+    #[serde(default)]
+    pub artwork: Vec<String>,
+    #[serde(default)]
+    pub badge: Option<String>,
+    #[serde(default)]
+    pub colors: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CuratedSection {
+    pub title: String,
+    pub playlists: Vec<CuratedSummary>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CuratedPlaylist {
+    pub summary: CuratedSummary,
+    #[serde(default)]
+    pub tracks: Vec<Track>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -293,6 +334,8 @@ pub struct PlaylistSummary {
     /// When it was last played, on any device.
     #[serde(default)]
     pub played_at: Option<i64>,
+    #[serde(default)]
+    pub updated_at: i64,
     /// Goes up with every change (reordering says which it changed).
     #[serde(default)]
     pub revision: i64,
@@ -326,6 +369,11 @@ impl PlaylistPerson {
 }
 
 impl PlaylistSummary {
+    /// When it was last played or changed, on any device.
+    pub fn last_used(&self) -> i64 {
+        self.played_at.unwrap_or(0).max(self.updated_at)
+    }
+
     /// "Shared by Maddie", or "Shared with Sam and Alex", for a shared playlist.
     pub fn shared_note(&self) -> Option<String> {
         if !self.mine {
@@ -802,8 +850,25 @@ impl Api {
         .await
     }
 
+    /// The playlists the server makes, by section.
+    pub async fn discover(&self) -> Result<Vec<CuratedSection>> {
+        self.get("/api/discover").await
+    }
+
+    pub async fn curated(&self, id: &str) -> Result<CuratedPlaylist> {
+        self.get(&format!("/api/discover/{}", enc(id))).await
+    }
+
+    /// The channels and stations listened to most lately.
+    pub async fn live_top(&self, limit: u32) -> Result<Vec<Track>> {
+        self.get(&format!("/api/live/top?limit={limit}")).await
+    }
+
+    /// Your playlists, the last played or changed first (whatever order an older server gives).
     pub async fn playlists(&self) -> Result<Vec<PlaylistSummary>> {
-        self.get("/api/playlists").await
+        let mut found: Vec<PlaylistSummary> = self.get("/api/playlists").await?;
+        found.sort_by_key(|p| std::cmp::Reverse(p.last_used()));
+        Ok(found)
     }
 
     pub async fn playlist(&self, id: &str) -> Result<Playlist> {

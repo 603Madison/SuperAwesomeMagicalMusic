@@ -42,30 +42,6 @@ fn by_day(listens: &[Listen], today: &glib::DateTime) -> Vec<(String, Vec<Track>
     days
 }
 
-/// A banner to the year's Wrapped.
-fn wrapped_banner() -> gtk::Button {
-    let row = gtk::Box::builder().spacing(14).build();
-    row.append(&gtk::Image::builder().icon_name("samm-heart-filled-symbolic").pixel_size(22).build());
-    let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).build();
-    let year = glib::DateTime::now_local().map(|d| d.year()).unwrap_or_default();
-    let title = gtk::Label::builder().label(format!("Your {year} Wrapped")).xalign(0.0).build();
-    title.add_css_class("banner-title");
-    text.append(&title);
-    let sub = gtk::Label::builder()
-        .label("Top songs, artists and stations, and your year's story")
-        .xalign(0.0)
-        .wrap(true)
-        .build();
-    sub.add_css_class("banner-sub");
-    text.append(&sub);
-    row.append(&text);
-    row.append(&gtk::Image::from_icon_name("samm-chevron-right-symbolic"));
-    let button = gtk::Button::builder().child(&row).margin_bottom(8).build();
-    button.add_css_class("wrapped-banner");
-    button.connect_clicked(|_| crate::ui::window::show_section("Wrapped"));
-    button
-}
-
 pub fn history_page() -> adw::NavigationPage {
     crate::ui::style::ensure();
     let content = page_box();
@@ -78,6 +54,7 @@ pub fn history_page() -> adw::NavigationPage {
     clear_button.set_visible(false);
     top.append(&clear_button);
     content.append(&top);
+    content.append(&crate::ui::window::library_tabs("History"));
     let holder = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
     content.append(&holder);
     let (page, _) = nav_page("History", &scrolled(&content));
@@ -97,7 +74,6 @@ pub fn history_page() -> adw::NavigationPage {
                 ));
                 return;
             }
-            holder.append(&wrapped_banner());
             let Ok(today) = glib::DateTime::now_local() else { return };
             for (day, tracks) in by_day(&all, &today) {
                 holder.append(&heading(&day));

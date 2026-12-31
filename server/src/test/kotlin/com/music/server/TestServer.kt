@@ -30,10 +30,12 @@ fun testServices(
     clock: () -> Long = System::currentTimeMillis,
     selfUrl: () -> String = { "http://127.0.0.1:${config.port}" },
     orchestratorFetch: (suspend (url: String) -> String)? = null,
+    // Nothing's there: tests don't ask the real one.
+    deezerUrl: String = "http://127.0.0.1:9/",
 ): Services {
     val db = Database.inMemory()
     Schema.migrate(db)
-    return Services(config, db, SecretBox(Random.bytes(32)), passwords = Passwords(iterations = 1_000), clock = clock, selfUrl = selfUrl, orchestratorFetch = orchestratorFetch)
+    return Services(config, db, SecretBox(Random.bytes(32)), passwords = Passwords(iterations = 1_000), clock = clock, selfUrl = selfUrl, orchestratorFetch = orchestratorFetch, deezerUrl = deezerUrl)
 }
 
 fun serverTest(services: Services = testServices(), block: suspend ApplicationTestBuilder.(Services) -> Unit) = testApplication {

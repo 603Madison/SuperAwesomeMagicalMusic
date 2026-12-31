@@ -75,6 +75,10 @@ fun PlaylistDetailScreen(playlistId: String, onBack: () -> Unit) {
     val downloaded by container.downloads.completedKeys.collectAsStateWithLifecycle(emptySet())
     val current by container.player.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    // Playing it puts it at the top of the playlists.
+    fun played() {
+        scope.launch { container.playlists.played(playlistId) }
+    }
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -165,11 +169,11 @@ fun PlaylistDetailScreen(playlistId: String, onBack: () -> Unit) {
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Button(onClick = { actions.play(tracks) }, enabled = tracks.any { !it.isMissing }) {
+                    Button(onClick = { played(); actions.play(tracks) }, enabled = tracks.any { !it.isMissing }) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Text(" Play")
                     }
-                    FilledTonalButton(onClick = { actions.shuffle(tracks) }, enabled = tracks.isNotEmpty()) {
+                    FilledTonalButton(onClick = { played(); actions.shuffle(tracks) }, enabled = tracks.isNotEmpty()) {
                         Icon(Icons.Default.Shuffle, contentDescription = null)
                         Text(" Shuffle")
                     }
@@ -208,7 +212,7 @@ fun PlaylistDetailScreen(playlistId: String, onBack: () -> Unit) {
             itemsIndexed(tracks, key = { index, track -> "$index-${track.key}" }) { index, track ->
                 TrackRow(
                     track = track,
-                    onClick = { if (track.isMissing) actions.message("Not found yet; it's looked for again every 12 hours") else actions.play(tracks, index) },
+                    onClick = { if (track.isMissing) actions.message("Not found yet; it's looked for again every 12 hours") else { played(); actions.play(tracks, index) } },
                     downloaded = track.key in downloaded,
                     highlighted = current.current?.key == track.key,
                 ) { dismiss ->

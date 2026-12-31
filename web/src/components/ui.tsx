@@ -86,7 +86,8 @@ export interface MenuItem {
 export function Menu({ trigger, items, label, buttonClass = "icon-btn" }: { trigger: ReactNode; items: MenuItem[]; label: string; buttonClass?: string }) {
   const [open, setOpen] = useState(false);
   const [stack, setStack] = useState<MenuItem[][]>([]);
-  const [pos, setPos] = useState({ top: 0, left: 0, up: false });
+  const [pos, setPos] = useState({ top: 0, left: 0, up: false, room: 0 });
+  const menu = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = stack.length ? stack[stack.length - 1] : items;
 
@@ -95,12 +96,14 @@ export function Menu({ trigger, items, label, buttonClass = "icon-btn" }: { trig
     const close = () => { setOpen(false); setStack([]); };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
+    // The page moving under it closes it; its own list (many playlists) scrolls.
+    const onScroll = (e: Event) => { if (!menu.current?.contains(e.target as Node)) close(); };
     window.addEventListener("resize", close);
-    document.addEventListener("scroll", close, true);
+    document.addEventListener("scroll", onScroll, true);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", close);
-      document.removeEventListener("scroll", close, true);
+      document.removeEventListener("scroll", onScroll, true);
     };
   }, [open]);
 
@@ -108,8 +111,11 @@ export function Menu({ trigger, items, label, buttonClass = "icon-btn" }: { trig
     e.stopPropagation();
     if (open) { setOpen(false); setStack([]); return; }
     const rect = button.current!.getBoundingClientRect();
-    const up = rect.bottom > window.innerHeight - 280;
-    setPos({ top: up ? rect.top : rect.bottom + 4, left: Math.min(rect.right, window.innerWidth - 8), up });
+    const below = window.innerHeight - rect.bottom - 12;
+    const above = rect.top - 12;
+    // Where there's more room, when it's tight below; never taller than that room.
+    const up = below < 340 && above > below;
+    setPos({ top: up ? rect.top : rect.bottom + 4, left: Math.min(rect.right, window.innerWidth - 8), up, room: Math.max(up ? above : below, 120) });
     setOpen(true);
   };
 
@@ -121,9 +127,10 @@ export function Menu({ trigger, items, label, buttonClass = "icon-btn" }: { trig
       {open && createPortal(
         <div className="menu-backdrop" onMouseDown={() => { setOpen(false); setStack([]); }}>
           <div
+            ref={menu}
             className={`menu ${pos.up ? "menu-up" : ""}`}
             role="menu"
-            style={{ top: pos.up ? undefined : pos.top, bottom: pos.up ? window.innerHeight - pos.top + 4 : undefined, right: window.innerWidth - pos.left }}
+            style={{ top: pos.up ? undefined : pos.top, bottom: pos.up ? window.innerHeight - pos.top + 4 : undefined, right: Math.min(window.innerWidth - pos.left, window.innerWidth - 228), maxHeight: Math.min(pos.room, window.innerHeight * 0.7) }}
             onMouseDown={(e) => e.stopPropagation()}
           >
             {stack.length > 0 && (
@@ -136,7 +143,7 @@ export function Menu({ trigger, items, label, buttonClass = "icon-btn" }: { trig
                 disabled={item.disabled}
                 className={`menu-item ${item.danger ? "is-danger" : ""}`}
                 onClick={() => {
-                  if (item.items) { setStack([...stack, item.items]); return; }
+                  if (item.items) { setStack([...stack, item.items]); if (menu.current) menu.current.scrollTop = 0; return; }
                   setOpen(false);
                   setStack([]);
                   item.onSelect?.();

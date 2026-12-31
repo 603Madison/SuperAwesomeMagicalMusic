@@ -223,7 +223,7 @@ internal fun keepableTrack(art: com.music.server.music.Artwork, track: ApiTrack)
     else -> art.incoming(track)
 }
 
-private fun PlaylistSummary.out(services: Services) = copy(artwork = artwork.mapNotNull { services.artwork.wrap(it) })
+internal fun PlaylistSummary.out(services: Services) = copy(artwork = artwork.mapNotNull { services.artwork.wrap(it) })
 
 /** A download's Content-Disposition: the name as it is, with a plain-ASCII one for old browsers. */
 internal fun attachment(fileName: String): String {

@@ -314,7 +314,7 @@ fn show_tabs(radio: &Rc<Radio>, into: &gtk::Box, sources: Vec<SourceView>) {
     }
 }
 
-/// The person's own stations (their Radio, Rewind and Discovery), made by the server from what
+/// The person's own station, made by the server from what
 /// they play and like: one click to tune in.
 fn show_made_for_you(radio: &Rc<Radio>, into: &gtk::Box, stations: Vec<PersonalStation>) {
     if stations.is_empty() {
@@ -325,7 +325,7 @@ fn show_made_for_you(radio: &Rc<Radio>, into: &gtk::Box, stations: Vec<PersonalS
         .selection_mode(gtk::SelectionMode::None)
         .homogeneous(true)
         .min_children_per_line(1)
-        .max_children_per_line(3)
+        .max_children_per_line(1)
         .column_spacing(12)
         .row_spacing(12)
         .build();
@@ -344,8 +344,7 @@ fn show_made_for_you(radio: &Rc<Radio>, into: &gtk::Box, stations: Vec<PersonalS
                 .xalign(0.0)
                 .wrap(lines > 1)
                 .lines(lines)
-                // Narrow enough for three across, as on the web.
-                .max_width_chars(16)
+                .max_width_chars(48)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
                 .build();
             l.add_css_class(class);

@@ -27,6 +27,8 @@ data class PlaylistEntity(
     val ownerId: String? = null,
     /** Keep every song downloaded, including songs added later, upgrading to better copies. */
     @ColumnInfo(defaultValue = "0") val keepDownloaded: Boolean = false,
+    /** When it was last played on this device (0: never). Not synced, and not a change to the playlist. */
+    @ColumnInfo(defaultValue = "0") val playedAt: Long = 0,
 ) {
     val needsUpload: Boolean get() = syncedUpdatedAt == null || updatedAt > syncedUpdatedAt
 }

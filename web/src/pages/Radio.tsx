@@ -55,8 +55,8 @@ export function Radio() {
 }
 
 /**
- * The person's own stations, made by the server from what they play and like: their Radio, their
- * Rewind and their Discovery, on the air for them like any station (a DJ included).
+ * The person's own station, made by the server from what they play and like, on the air for them
+ * like any station (a DJ included).
  */
 function MadeForYou() {
   const { data } = useLoad(() => api.personalStations(), []);

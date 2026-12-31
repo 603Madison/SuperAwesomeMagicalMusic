@@ -71,8 +71,8 @@ private fun text(name: String) = navArgument(name) {
 }
 
 private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
-    SEARCH("search", "Search", Icons.Default.Search),
     PLAYLISTS("playlists", "Playlists", Icons.AutoMirrored.Filled.QueueMusic),
+    SEARCH("search", "Search", Icons.Default.Search),
     RADIO("radio", "Radio", Icons.Default.Radio),
     DOWNLOADS("downloads", "Downloads", Icons.Default.Download),
     SETTINGS("settings", "Settings", Icons.Default.Settings),
@@ -144,7 +144,7 @@ fun MusicAppUi() {
                 }
             },
         ) { padding ->
-            NavHost(navController, startDestination = Tab.SEARCH.route, modifier = Modifier.padding(padding)) {
+            NavHost(navController, startDestination = Tab.PLAYLISTS.route, modifier = Modifier.padding(padding)) {
                 composable(Tab.SEARCH.route) { SearchScreen() }
                 composable(Tab.PLAYLISTS.route) {
                     PlaylistsScreen(

@@ -94,7 +94,24 @@ data class SearchResponse(
     val songs: List<ApiTrack> = emptyList(),
     val artists: List<ArtistSummary> = emptyList(),
     val albums: List<AlbumSummary> = emptyList(),
+    /** The person's own playlists with the words in their name. */
+    val playlists: List<PlaylistSummary> = emptyList(),
+    /** Playlists the server makes that it could mean ("2014": 2014's top hits). */
+    val curated: List<CuratedSummary> = emptyList(),
 )
+
+/** A playlist the server makes (Discover); [count] is null while its songs are being picked. */
+@Serializable
+data class CuratedSummary(val id: String, val name: String, val kind: String = "", val count: Int? = null)
+
+@Serializable
+data class CuratedSection(val title: String, val playlists: List<CuratedSummary>)
+
+@Serializable
+data class CuratedPlaylist(val summary: CuratedSummary, val tracks: List<ApiTrack>)
+
+@Serializable
+data class SourceView(val id: String, val kind: String, val enabled: Boolean = true, val hidden: Boolean = false)
 
 @Serializable
 data class ArtistPage(val artist: ArtistSummary, val topSongs: List<ApiTrack> = emptyList(), val albums: List<AlbumSummary> = emptyList(), val singles: List<AlbumSummary> = emptyList())
@@ -106,7 +123,7 @@ data class AlbumPage(val album: AlbumSummary, val tracks: List<ApiTrack>)
 data class ResolvedStream(val track: ApiTrack, val streamUrl: String, val description: String = "", val kbps: Int? = null)
 
 @Serializable
-data class PlaylistSummary(val id: String, val name: String, val count: Int = 0, val durationMs: Long = 0)
+data class PlaylistSummary(val id: String, val name: String, val count: Int = 0, val durationMs: Long = 0, val updatedAt: Long = 0, val playedAt: Long? = null)
 
 @Serializable
 data class PlaylistEntry(val entryId: String, val track: ApiTrack)
@@ -200,7 +217,31 @@ class Api(
         ResolvedStream.serializer(),
     )
 
+    /** The last played or changed first (whatever order an older server gives). */
     suspend fun playlists(): List<PlaylistSummary> = get("${base()}/api/playlists", ListSerializer(PlaylistSummary.serializer()))
+        .sortedByDescending { maxOf(it.playedAt ?: 0, it.updatedAt) }
+
+    /** Notes that a playlist started playing: it goes to the top of the list everywhere. */
+    suspend fun playlistPlayed(id: String) = post("${base()}/api/playlists/${enc(id)}/played", "{}", Unit.serializer())
+
+    /** The playlists the server makes, by section. */
+    suspend fun discover(): List<CuratedSection> = get("${base()}/api/discover", ListSerializer(CuratedSection.serializer()))
+
+    suspend fun curated(id: String): CuratedPlaylist = get("${base()}/api/discover/${enc(id)}", CuratedPlaylist.serializer())
+
+    suspend fun sources(): List<SourceView> = get("${base()}/api/sources", ListSerializer(SourceView.serializer()))
+
+    /** Starts a Pandora station from [artist], through the SiriusXM account [src]. */
+    suspend fun artistStation(src: String, artist: String): StationTracks {
+        val found = get("${base()}/api/live/sxm/${enc(src)}/artists?q=${enc(artist)}", ListSerializer(ArtistRef.serializer()))
+        val match = found.firstOrNull { it.name.equals(artist, ignoreCase = true) } ?: found.firstOrNull()
+            ?: throw ServerException(404, "SiriusXM has no station for $artist")
+        return post(
+            "${base()}/api/live/sxm/${enc(src)}/station",
+            ApiJson.encodeToString(StationBody.serializer(), StationBody(match, null, null, more = false)),
+            StationTracks.serializer(),
+        )
+    }
 
     suspend fun playlist(id: String): Playlist = get("${base()}/api/playlists/${enc(id)}", Playlist.serializer())
 
@@ -279,7 +320,7 @@ class Api(
     @Serializable private data class AddBody(val tracks: List<ApiTrack>)
     @Serializable private data class ListensBody(val listens: List<Listen>)
     @Serializable private data class StationThumbBody(val key: String, val thumb: String)
-    @Serializable private data class ArtistRef(val id: String, val name: String)
+    @Serializable private data class ArtistRef(val id: String, val name: String, val artworkUrl: String? = null, val stationId: String? = null)
     @Serializable private data class StationBody(val artist: ArtistRef?, val stationId: String?, val name: String?, val more: Boolean)
     @Serializable private data class ThumbBody(val thumb: String, val elapsedMs: Long)
 
