@@ -69,4 +69,7 @@ interface MusicLibrary : MusicSource {
 /** Some of a library's songs, and where the next page starts (null after the last). */
 data class LibraryPage(val tracks: List<Track>, val next: String?)
 
-class SourceUnavailableException(message: String) : Exception(message)
+open class SourceUnavailableException(message: String) : Exception(message)
+
+/** The service is turning requests away for now (YouTube asking whether this is a bot): asking for more makes it worse. */
+class SourceRefusingException(message: String) : SourceUnavailableException(message)

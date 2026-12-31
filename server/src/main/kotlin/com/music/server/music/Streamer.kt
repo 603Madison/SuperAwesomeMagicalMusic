@@ -14,6 +14,7 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -158,12 +159,21 @@ class Streamer(
         var current = stream
         val started = System.nanoTime()
         var response = open(current, range)
-        if (response.code in EXPIRED && refresh != null) {
+        var renewed = 0
+        while (response.code in EXPIRED && refresh != null && renewed < MAX_RENEWALS) {
             CoreLog.w(TAG, "${hostOf(current)} answered HTTP ${response.code} for ${current.description}; asking for a new address")
             response.close()
-            current = refresh()
+            // The new one refused as well: a moment before the next.
+            if (renewed++ > 0) delay(RENEWAL_WAIT_MS)
+            current = try {
+                refresh()
+            } catch (e: ApiError) {
+                CoreLog.w(TAG, "No new address for ${current.description}: ${e.message}")
+                throw e
+            }
             response = open(current, range)
         }
+        if (renewed > 0 && response.isSuccessful) CoreLog.i(TAG, "${hostOf(current)} is sending ${current.description} from its new address")
         val upstream = response
         val waited = (System.nanoTime() - started) / 1_000_000
         if (upstream.code !in 200..299 && upstream.code != 416) {
@@ -199,7 +209,22 @@ class Streamer(
                 contentLength = body.contentLength().takeIf { it >= 0 },
             ) {
                 try {
-                    body.byteStream().use { input -> input.copyTo(this, BUFFER) }
+                    body.byteStream().use { input ->
+                        val buffer = ByteArray(BUFFER)
+                        var sent = 0L
+                        while (true) {
+                            val n = try {
+                                input.read(buffer)
+                            } catch (e: IOException) {
+                                // The service's end, not the player's: worth knowing about.
+                                CoreLog.w(TAG, "${hostOf(current)} stopped sending ${current.description} after ${sent / 1024} KB: ${e.message ?: e.javaClass.simpleName}")
+                                throw e
+                            }
+                            if (n < 0) break
+                            write(buffer, 0, n)
+                            sent += n
+                        }
+                    }
                 } catch (e: IOException) {
                     // The player stopped listening (skipped, seeked, closed the tab): nothing to report.
                 } finally {
@@ -299,6 +324,8 @@ class Streamer(
     companion object {
         private const val TAG = "Streamer"
         private const val BUFFER = 64 * 1024
+        private const val MAX_RENEWALS = 2
+        private const val RENEWAL_WAIT_MS = 1_000L
         private const val QUEUE_WAIT_MS = 15_000L
         private const val SLOW_MS = 8_000L
         private const val PROBE_BYTES = 1024 * 1024L

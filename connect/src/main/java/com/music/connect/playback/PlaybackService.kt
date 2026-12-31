@@ -48,6 +48,7 @@ import com.music.connect.widget.WidgetState
 import com.music.player.model.SourceType
 import com.music.player.quality.NetworkClass
 import com.music.player.quality.StreamQuality
+import com.music.player.sources.youtube.YouTubeMusicSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -368,7 +369,10 @@ class PlaybackService : MediaLibraryService() {
      */
     private suspend fun choose(track: ApiTrack, kbps: Int, network: NetworkClass): StreamResolution {
         fromYouTube[track.key]?.takeIf { System.currentTimeMillis() - it.second < BACKUP_MS }?.let { (id, _) ->
-            return direct(track, id, kbps, network) ?: throw IOException("Neither your server nor YouTube could play \"${track.title}\"")
+            return direct(track, id, kbps, network) ?: throw IOException(
+                if ((c.youtube as? YouTubeMusicSource)?.refusing == true) "YouTube is refusing requests right now. Try again in a few minutes"
+                else "Neither your server nor YouTube could play \"${track.title}\"",
+            )
         }
         val resolved = try {
             // Comparing every service costs round trips: only where the link is quick.

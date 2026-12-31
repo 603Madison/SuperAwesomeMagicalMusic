@@ -1,5 +1,6 @@
 package com.music.player.sources.youtube
 
+import com.music.player.CoreLog
 import com.music.player.browse.AlbumDetail
 import com.music.player.browse.AlbumRef
 import com.music.player.browse.ArtistDetail
@@ -10,20 +11,26 @@ import com.music.player.model.Track
 import com.music.player.quality.StreamQuality
 import com.music.player.quality.TierSelector
 import com.music.player.sources.MusicSource
+import com.music.player.sources.SourceRefusingException
 import com.music.player.sources.SourceStream
 import com.music.player.sources.SourceUnavailableException
 import com.music.player.sources.TrackMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
@@ -35,14 +42,17 @@ import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.io.IOException
 import java.util.Locale
 
 /**
  * YouTube Music via NewPipeExtractor. YouTube offers a handful of fixed audio-only formats
  * (roughly 48/50/70/128/160 kbps), so bitrate caps round down to the closest one.
  */
-class YouTubeMusicSource(
+open class YouTubeMusicSource(
     private val http: OkHttpClient,
+    /** The audio YouTube offers of a song, by its id (NewPipe's answer, unless a test gives another). */
+    private val lookUp: ((String) -> List<AudioStream>)? = null,
     /** Whether YouTube Music is turned on. */
     private val enabled: suspend () -> Boolean = { true },
 ) : MusicSource, Browsable {
@@ -52,6 +62,13 @@ class YouTubeMusicSource(
 
     @Volatile
     private var initialized = false
+
+    /** When YouTube last turned this app away altogether; 0 once it has answered again. */
+    @Volatile
+    private var refusedAt = 0L
+
+    /** Whether YouTube has been turning requests away in the last few minutes. */
+    val refusing: Boolean get() = refusedAt.let { it > 0 && System.currentTimeMillis() - it < REFUSING_MS }
 
     override suspend fun isAvailable(): Boolean = enabled()
 
@@ -86,15 +103,59 @@ class YouTubeMusicSource(
     private suspend fun searchFor(query: String, filter: String): List<InfoItem> = withContext(Dispatchers.IO) {
         ensureInitialized()
         val handler = service.searchQHFactory.fromQuery(query, listOf(filter), "")
-        SearchInfo.getInfo(service, handler).relatedItems
+        asking { SearchInfo.getInfo(service, handler).relatedItems }
     }
 
+    /** Asks YouTube, and says plainly when it's turning this app away, or won't play an upload. */
+    private fun <T> asking(ask: () -> T): T = try {
+        ask().also { refusedAt = 0 }
+    } catch (e: Exception) {
+        val refused = generateSequence(e as Throwable) { it.cause }.take(5).any {
+            it is SignInConfirmNotBotException || it is ReCaptchaException || "Got HTML document" in it.message.orEmpty()
+        }
+        when {
+            refused -> {
+                refusedAt = System.currentTimeMillis()
+                throw SourceRefusingException("YouTube is refusing requests right now. Try again in a few minutes")
+            }
+            e is ContentNotAvailableException -> throw SourceUnavailableException("YouTube won't play this copy of the song (${e.message})")
+            else -> throw e
+        }
+    }
+
+    /** Another upload of [track], when the one with the id [not] won't play. */
+    suspend fun another(track: Track, not: String): Track? =
+        TrackMatcher.bestMatch(track, search(TrackMatcher.searchQuery(track), limit = 15).filter { it.sourceId != not })
+
     override suspend fun stream(sourceId: String, quality: StreamQuality): SourceStream = withContext(Dispatchers.IO) {
+        val kept = audioCache[sourceId]?.let { System.currentTimeMillis() - it.first < AUDIO_CACHE_MS } == true
+        val stream = pick(sourceId, quality)
+        // YouTube gives out addresses that its own servers then refuse. A new one is tried out before
+        // it's used: here another can still be asked for, or another copy of the song found.
+        if (kept || answers(stream)) return@withContext stream
+        CoreLog.w(TAG, "YouTube refused the address it gave for $sourceId; asking for another")
+        forget(sourceId)
+        delay(RETRY_MS)
+        val second = pick(sourceId, quality)
+        if (answers(second)) return@withContext second
+        forget(sourceId)
+        throw SourceUnavailableException("YouTube is refusing to send this song right now")
+    }
+
+    /** Whether YouTube's media server sends [stream]'s start (true as well when it can't be asked: playing it will tell). */
+    private fun answers(stream: SourceStream): Boolean = try {
+        val request = Request.Builder().url(stream.url).apply { stream.headers.forEach { (name, value) -> header(name, value) } }.header("Range", "bytes=0-1").build()
+        http.newCall(request).execute().use { it.code !in REFUSED }
+    } catch (e: IOException) {
+        true
+    }
+
+    private fun pick(sourceId: String, quality: StreamQuality): SourceStream {
         val candidates = audioOf(sourceId)
         // Prefer Opus over AAC when both sit at the chosen bitrate: it sounds better per bit.
         val choice = TierSelector.choose(candidates.sortedBy { if (it.format.isOpus()) 1 else 0 }, quality) { it.kbps() }
             ?: throw SourceUnavailableException("YouTube Music has no playable audio for this song")
-        choice.tier.toSourceStream(choice.withinCap)
+        return choice.tier.toSourceStream(choice.withinCap)
     }
 
     /** Every copy of the song YouTube offers, best first (the server's stream test tries each). */
@@ -111,9 +172,7 @@ class YouTubeMusicSource(
     private fun audioOf(sourceId: String): List<AudioStream> {
         val now = System.currentTimeMillis()
         audioCache[sourceId]?.let { (at, streams) -> if (now - at < AUDIO_CACHE_MS) return streams }
-        ensureInitialized()
-        val info = StreamInfo.getInfo(service, watchUrl(sourceId))
-        val streams = info.audioStreams.filter {
+        val streams = asking { lookUp?.invoke(sourceId) ?: run { ensureInitialized(); StreamInfo.getInfo(service, watchUrl(sourceId)).audioStreams } }.filter {
             it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.kbps() > 0
         }
         if (audioCache.size > AUDIO_CACHE_MAX) audioCache.entries.removeIf { now - it.value.first >= AUDIO_CACHE_MS }
@@ -237,5 +296,11 @@ class YouTubeMusicSource(
         /** How long the copies found of a song are kept (YouTube's addresses last some hours). */
         private const val AUDIO_CACHE_MS = 30L * 60 * 1000
         private const val AUDIO_CACHE_MAX = 5_000
+
+        private const val TAG = "YouTube"
+        private val REFUSED = setOf(401, 403, 404, 410)
+        private const val RETRY_MS = 500L
+        /** How long after being turned away YouTube counts as [refusing]. */
+        private const val REFUSING_MS = 3L * 60 * 1000
     }
 }

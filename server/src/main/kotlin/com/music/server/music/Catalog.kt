@@ -6,6 +6,7 @@ import com.music.player.quality.StreamQuality
 import com.music.player.sources.MusicLibrary
 import com.music.player.sources.SourceStream
 import com.music.player.sources.SourceUnavailableException
+import com.music.player.sources.youtube.YouTubeMusicSource
 import com.music.server.ApiError
 import com.music.server.auth.User
 import com.music.server.sources.SourceKind
@@ -67,6 +68,9 @@ class Catalog(
         val key = preparedKey(user, wanted, via, quality)
         // Found lately: kept as it is (looked for again once it's half way to being let go of).
         prepared[key]?.let { (at, _) -> if (clock() - at < PREPARED_MS / 2) return }
+        // YouTube is turning requests away: only what's being played is asked for until it stops.
+        val fromLibrary = store.activeFor(user).any { it.id == via && it.kind.isLibrary }
+        if (!fromLibrary && store.activeFor(user).any { (registry.music(it) as? YouTubeMusicSource)?.refusing == true }) return
         val found = resolve(user, wanted, via, quality, thorough = true, requestMissing = false)
         val now = clock()
         if (prepared.size > 20_000) prepared.entries.removeIf { now - it.value.first >= PREPARED_MS }
@@ -200,7 +204,18 @@ class Catalog(
 
     private suspend fun attempt(source: StoredSource, wanted: Track, quality: StreamQuality, errors: MutableList<String>): Resolution? = try {
         val music = registry.music(source)
-        music?.findMatch(wanted)?.let { copy -> Resolution(source, copy, streamOf(source, copy.sourceId, quality)) }
+        music?.findMatch(wanted)?.let { copy ->
+            try {
+                Resolution(source, copy, streamOf(source, copy.sourceId, quality))
+            } catch (e: ApiError) {
+                // YouTube often has a song more than once: one it won't play may play as another.
+                // (Not while it's turning everything away: asking for more makes that worse.)
+                if (music !is YouTubeMusicSource || music.refusing) throw e
+                val other = music.another(wanted, not = copy.sourceId) ?: throw e
+                CoreLog.i(TAG, "YouTube wouldn't play ${copy.sourceId} (${e.message}); playing ${other.sourceId} instead")
+                Resolution(source, other, streamOf(source, other.sourceId, quality))
+            }
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

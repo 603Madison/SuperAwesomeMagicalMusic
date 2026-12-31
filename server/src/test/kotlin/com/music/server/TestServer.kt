@@ -1,5 +1,9 @@
 package com.music.server
 
+import com.music.player.browse.AlbumRef
+import com.music.player.browse.ArtistRef
+import com.music.player.model.Track
+import com.music.player.sources.youtube.YouTubeMusicSource
 import com.music.server.db.Database
 import com.music.server.db.Schema
 import com.music.server.util.Passwords
@@ -22,7 +26,16 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import java.nio.file.Files
+
+/** YouTube with nothing on it: a new server has YouTube Music turned on, and tests don't ask the real one. */
+private object NoYouTube : YouTubeMusicSource(OkHttpClient(), lookUp = { throw ContentNotAvailableException("Not in tests") }) {
+    override suspend fun search(query: String, limit: Int): List<Track> = emptyList()
+    override suspend fun searchArtists(query: String, limit: Int): List<ArtistRef> = emptyList()
+    override suspend fun searchAlbums(query: String, limit: Int): List<AlbumRef> = emptyList()
+}
 
 /** A server with an in-memory database and quick password hashing, for tests. */
 fun testServices(
@@ -36,6 +49,7 @@ fun testServices(
     val db = Database.inMemory()
     Schema.migrate(db)
     return Services(config, db, SecretBox(Random.bytes(32)), passwords = Passwords(iterations = 1_000), clock = clock, selfUrl = selfUrl, orchestratorFetch = orchestratorFetch, deezerUrl = deezerUrl)
+        .also { it.registry.youtube = NoYouTube }
 }
 
 fun serverTest(services: Services = testServices(), block: suspend ApplicationTestBuilder.(Services) -> Unit) = testApplication {

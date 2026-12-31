@@ -344,7 +344,8 @@ class SourceRegistry(
     private val instances = ConcurrentHashMap<String, Pair<Long, MusicSource>>()
     private val siriusXmClients = ConcurrentHashMap<String, Pair<Long, SiriusXmClient>>()
     private val tuners = ConcurrentHashMap<String, Pair<Long, com.music.server.tuner.TunerClient>>()
-    private val youtube by lazy { YouTubeMusicSource(http) }
+    /** The same for everyone (tests put their own here). */
+    internal var youtube = YouTubeMusicSource(http)
 
     /** Radio Browser's directory, the same for everyone. */
     val radio by lazy { RadioBrowserClient(http, Http.USER_AGENT) }

@@ -70,4 +70,18 @@ class StreamerTest {
         assertTrue(report.toString(), report[1].startsWith("Read 2 KB of audio in "))
         assertEquals("bytes=0-", youtube.takeRequest().getHeader("Range"))
     }
+
+    @Test
+    fun `an address refused twice is replaced twice, then the player is told`() = testApplication {
+        var renewed = 0
+        routing { get("/song") { streamer.respond(call, song, StreamPlan(null, null), 0.0) { renewed++; song } } }
+        repeat(2) { youtube.enqueue(MockResponse().setResponseCode(403)) }
+        youtube.enqueue(MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 0-9/10").setHeader("Content-Type", "audio/webm").setBody("0123456789"))
+        assertEquals("0123456789", client.get("/song").bodyAsText())
+        assertEquals(2, renewed)
+
+        repeat(3) { youtube.enqueue(MockResponse().setResponseCode(403)) }
+        assertTrue(runCatching { client.get("/song").status == HttpStatusCode.OK }.getOrDefault(false).not())
+        assertEquals(4, renewed)
+    }
 }
